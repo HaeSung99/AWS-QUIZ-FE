@@ -60,14 +60,15 @@ export default function SignupPage() {
   const [agreeTerms, setAgreeTerms] = useState(false);
   const [agreePrivacy, setAgreePrivacy] = useState(false);
   const [sendCooldownLeft, setSendCooldownLeft] = useState(0);
+  const cooldownActive = sendCooldownLeft > 0;
 
   useEffect(() => {
-    if (sendCooldownLeft <= 0) return undefined;
+    if (!cooldownActive) return undefined;
     const id = window.setInterval(() => {
       setSendCooldownLeft((s) => (s <= 1 ? 0 : s - 1));
     }, 1000);
     return () => window.clearInterval(id);
-  }, [sendCooldownLeft > 0]);
+  }, [cooldownActive]);
 
   const handleSendCode = async () => {
     setError("");

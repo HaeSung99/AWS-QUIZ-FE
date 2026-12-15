@@ -102,8 +102,10 @@ export default function MyPage() {
     fetchProfile();
   }, []);
 
+  const profileId = profile?.id;
+
   useEffect(() => {
-    if (!isApiConfigured() || !profile) return;
+    if (!isApiConfigured() || profileId == null) return;
     let cancelled = false;
 
     void (async () => {
@@ -148,7 +150,7 @@ export default function MyPage() {
     return () => {
       cancelled = true;
     };
-  }, [profile?.id]);
+  }, [profileId]);
 
   const solvedRows = useMemo(() => {
     const ids = [...new Set(profile?.solvedWorkbookIds ?? [])];

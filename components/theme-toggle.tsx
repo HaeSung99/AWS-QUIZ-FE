@@ -37,8 +37,11 @@ function applyTheme(theme: Theme) {
   }
 }
 
+type ThemeSnapshot = { preference: Theme; effective: "light" | "dark" };
+
+const SERVER_SNAPSHOT: ThemeSnapshot = { preference: "system", effective: "light" };
 const listeners: Set<() => void> = new Set();
-let cachedTheme: Theme = "system";
+let cachedSnapshot: ThemeSnapshot = SERVER_SNAPSHOT;
 
 function subscribe(callback: () => void) {
   listeners.add(callback);
@@ -47,12 +50,23 @@ function subscribe(callback: () => void) {
   };
 }
 
-function getSnapshot(): Theme {
-  return cachedTheme;
+function getSnapshot(): ThemeSnapshot {
+  return cachedSnapshot;
 }
 
-function getServerSnapshot(): Theme {
-  return "system";
+function getServerSnapshot(): ThemeSnapshot {
+  return SERVER_SNAPSHOT;
+}
+
+function readClientSnapshot(): ThemeSnapshot {
+  const preference = getStoredTheme();
+  const effective =
+    preference === "system"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches
+        ? "dark"
+        : "light"
+      : preference;
+  return { preference, effective };
 }
 
 function notifyListeners() {
@@ -62,24 +76,28 @@ function notifyListeners() {
 }
 
 export function ThemeToggle() {
-  const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const theme = snapshot.preference;
 
   useEffect(() => {
-    cachedTheme = getStoredTheme();
+    cachedSnapshot = readClientSnapshot();
+    applyTheme(cachedSnapshot.preference);
     notifyListeners();
 
     const onStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY) {
-        cachedTheme = getStoredTheme();
-        applyTheme(cachedTheme);
+        cachedSnapshot = readClientSnapshot();
+        applyTheme(cachedSnapshot.preference);
         notifyListeners();
       }
     };
 
     const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     const onMediaChange = () => {
-      if (cachedTheme === "system") {
+      if (cachedSnapshot.preference === "system") {
+        cachedSnapshot = readClientSnapshot();
         applyTheme("system");
+        notifyListeners();
       }
     };
 
@@ -94,7 +112,7 @@ export function ThemeToggle() {
 
   const setTheme = useCallback((newTheme: Theme) => {
     localStorage.setItem(STORAGE_KEY, newTheme);
-    cachedTheme = newTheme;
+    cachedSnapshot = readClientSnapshot();
     applyTheme(newTheme);
     notifyListeners();
   }, []);
@@ -106,7 +124,7 @@ export function ThemeToggle() {
     setTheme(order[nextIndex]);
   }, [theme, setTheme]);
 
-  const effectiveTheme = getEffectiveTheme(theme);
+  const effectiveTheme = snapshot.effective;
 
   const label =
     theme === "system"

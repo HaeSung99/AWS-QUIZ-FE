@@ -9,7 +9,6 @@ import {
   type Notice,
   type WeakCategory,
   type Workbook,
-  type WorkbookAccuracy,
   type AuthUser,
 } from "@/lib/api";
 import Link from "next/link";

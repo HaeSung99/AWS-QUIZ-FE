@@ -172,44 +172,52 @@ async function main() {
     }
     await shot(page, `admin-workbook-${theme}-${size}`);
 
-    if (size === "desktop" && theme === "light") {
+    if (size === "desktop" && (theme === "light" || theme === "dark")) {
       await page.getByRole("button", { name: "문제집 선택" }).first().click();
       await page.getByRole("button", { name: "문제 생성" }).click();
       await page.locator("#quiz-item-form").getByText("문제 설명을 입력해주세요.").waitFor();
-      await shot(page, "admin-authoring-validation-light-desktop");
+      await page.locator("#quiz-item-form").getByText("난이도를 선택해주세요.").waitFor();
+      await shot(page, `admin-authoring-validation-${theme}-desktop`);
       const closeToast = page.getByRole("button", { name: "닫기" });
-      if (await closeToast.count()) await closeToast.first().click();
+      while (await closeToast.count()) {
+        await closeToast.first().click();
+      }
 
-      await page.locator("#question-description").fill(
-        "프라이빗 서브넷의 배치 작업이 S3에 결과를 올려야 합니다. 인터넷 경로 없이 연결하려면?",
-      );
+      const stem =
+        theme === "light"
+          ? "프라이빗 서브넷의 배치 작업이 S3에 결과를 올려야 합니다. 인터넷 경로 없이 연결하려면?"
+          : "거의 조회하지 않는 규정 준수 로그를 수년간 최저 비용으로 보관하려면?";
+      const choices =
+        theme === "light"
+          ? ["인터넷 게이트웨이", "S3 게이트웨이 엔드포인트", "ClassicLink", "퍼블릭 서브넷의 EIP"]
+          : ["S3 Standard", "S3 Glacier Deep Archive", "EBS gp3", "인스턴스 스토어"];
+      await page.locator("#question-description").fill(stem);
       const choiceInputs = page.getByPlaceholder(/번 보기 내용/);
-      await choiceInputs.nth(0).fill("인터넷 게이트웨이");
-      await choiceInputs.nth(1).fill("S3 게이트웨이 엔드포인트");
-      await choiceInputs.nth(2).fill("ClassicLink");
-      await choiceInputs.nth(3).fill("퍼블릭 서브넷의 EIP");
+      for (let i = 0; i < choices.length; i += 1) {
+        await choiceInputs.nth(i).fill(choices[i]);
+      }
       await page.locator('input[name="answer-radio"][value="2"]').check({ force: true });
-      await page.locator("#question-difficulty").selectOption("중");
-      await page.getByRole("button", { name: "네트워크", exact: true }).click();
-      await page.getByText("실시간 미리보기").waitFor();
-      await page.getByText("S3 게이트웨이 엔드포인트").first().waitFor();
-      await shot(page, "admin-authoring-preview-light-desktop");
-    }
-
-    if (size === "desktop" && theme === "dark") {
-      await page.getByRole("button", { name: "문제집 선택" }).first().click();
-      await page.locator("#question-description").fill(
-        "거의 조회하지 않는 규정 준수 로그를 수년간 최저 비용으로 보관하려면?",
-      );
-      const choiceInputs = page.getByPlaceholder(/번 보기 내용/);
-      await choiceInputs.nth(0).fill("S3 Standard");
-      await choiceInputs.nth(1).fill("S3 Glacier Deep Archive");
-      await choiceInputs.nth(2).fill("EBS gp3");
-      await choiceInputs.nth(3).fill("인스턴스 스토어");
-      await page.locator('input[name="answer-radio"][value="2"]').check({ force: true });
-      await page.locator("#question-difficulty").selectOption("하");
-      await page.getByRole("button", { name: "스토리지", exact: true }).click();
-      await shot(page, "admin-authoring-preview-dark-desktop");
+      await page.locator("#question-difficulty").selectOption(theme === "light" ? "중" : "하");
+      await page
+        .getByRole("button", { name: theme === "light" ? "네트워크" : "스토리지", exact: true })
+        .click();
+      await page.waitForFunction(() => {
+        const form = document.querySelector("#quiz-item-form");
+        const text = form?.textContent ?? "";
+        const blocked = [
+          "문제 설명을 입력해주세요",
+          "문제 종류를 선택해주세요",
+          "난이도를 선택해주세요",
+          "비어 있는 보기가 있습니다",
+          "정답 보기의 번호를 선택해주세요",
+        ];
+        return blocked.every((phrase) => !text.includes(phrase));
+      });
+      const descriptionClass = await page.locator("#question-description").getAttribute("class");
+      if (descriptionClass?.includes("border-danger")) {
+        throw new Error("문제 설명 테두리가 유효한 값에서도 오류색입니다.");
+      }
+      await shot(page, `admin-authoring-preview-${theme}-desktop`);
     }
 
     await context.close();

@@ -2,12 +2,21 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { useSyncExternalStore } from "react";
 
 const ACCESS_TOKEN_KEY = process.env.NEXT_PUBLIC_AUTH_TOKEN_KEY;
+const subscribe = () => () => {};
 
 export default function GuideArticlePage() {
   const params = useParams<{ slug: string }>();
-  if (typeof window === "undefined") {
+  const isClient = useSyncExternalStore(subscribe, () => true, () => false);
+  const loggedIn = useSyncExternalStore(
+    subscribe,
+    () => Boolean(ACCESS_TOKEN_KEY && localStorage.getItem(ACCESS_TOKEN_KEY)),
+    () => false,
+  );
+
+  if (!isClient) {
     return (
       <main className="flex min-h-screen flex-1 items-center justify-center bg-canvas px-4 text-fg">
         <p className="text-fg-muted">로그인 확인 중...</p>
@@ -15,7 +24,7 @@ export default function GuideArticlePage() {
     );
   }
 
-  if (!ACCESS_TOKEN_KEY || !localStorage.getItem(ACCESS_TOKEN_KEY)) {
+  if (!loggedIn) {
     return (
       <main className="flex min-h-screen flex-1 flex-col items-center justify-center bg-canvas px-4 text-fg">
         <p className="text-fg-muted">로그인 후 접근 가능합니다.</p>

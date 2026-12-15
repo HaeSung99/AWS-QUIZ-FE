@@ -73,6 +73,7 @@ export default function PassCertificationsPage() {
                     alt="합격 뱃지"
                     width={200}
                     height={200}
+                    priority
                     className="h-full w-full rounded-xl object-contain"
                   />
                 </div>

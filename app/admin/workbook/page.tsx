@@ -10,7 +10,7 @@ import type {
 import Link from "next/link";
 import { formatDateTimeSeoul } from "@/lib/date-kst";
 import type { FormEvent } from "react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { showToast } from "@/components/toast";
 
 type AuthUser = {
@@ -177,7 +177,7 @@ export default function AdminWorkbookPage() {
     }
   };
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (!isApiConfigured() || !auth.token || authRole !== "admin") return;
     try {
       const [workbooks, accuracyRows, categories] = await Promise.all([
@@ -195,14 +195,12 @@ export default function AdminWorkbookPage() {
       setAccuracyRows([]);
       setUsedQuestionCategories([]);
     }
-  };
+  }, [auth.token, authRole]);
 
   useEffect(() => {
     if (!isApiConfigured() || !auth.token || authRole !== "admin") return;
-    void (async () => {
-      await loadData();
-    })();
-  }, [auth.token, authRole]);
+    void loadData();
+  }, [auth.token, authRole, loadData]);
 
   const saveWorkbook = async () => {
     if (!isApiConfigured() || !auth.token || authRole !== "admin") return;
@@ -537,6 +535,29 @@ export default function AdminWorkbookPage() {
     difficulty,
     questionCategory,
   ]);
+
+  useEffect(() => {
+    setFieldErrors((prev) => {
+      if (Object.keys(prev).length === 0) return prev;
+      const next = { ...prev };
+      const choices = choiceValues.slice(0, choiceCount).map((choice) => choice.trim());
+      const answerIndex = Number(answerNumber) - 1;
+      if (next.description && questionDescription.trim()) delete next.description;
+      if (next.choices && choices.every((choice) => choice)) delete next.choices;
+      if (
+        next.answer &&
+        Number.isInteger(answerIndex) &&
+        answerIndex >= 0 &&
+        answerIndex < choices.length &&
+        choices[answerIndex]
+      ) {
+        delete next.answer;
+      }
+      if (next.difficulty && difficulty) delete next.difficulty;
+      if (next.category && questionCategory.trim()) delete next.category;
+      return Object.keys(next).length === Object.keys(prev).length ? prev : next;
+    });
+  }, [questionDescription, choiceValues, choiceCount, answerNumber, difficulty, questionCategory]);
 
   useEffect(() => {
     if (!selectedWorkbookId) return;
