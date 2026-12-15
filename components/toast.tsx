@@ -10,7 +10,7 @@ interface ToastMessage {
   type: ToastType;
 }
 
-let toastListeners: Set<() => void> = new Set();
+const toastListeners: Set<() => void> = new Set();
 let toasts: ToastMessage[] = [];
 
 function notifyListeners() {

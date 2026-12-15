@@ -135,7 +135,7 @@ function QuizPageContent() {
         setMessage(getApiErrorMessage(e, "문제 조회 실패"));
       }
     })();
-  }, [workbookId, category, isRecommendedMode, isDailyMode]);
+  }, [workbookId, category, isRecommendedMode, isDailyMode, token]);
 
   const currentQuestion = useMemo(
     () => (questions.length > 0 ? questions[currentIndex] : null),

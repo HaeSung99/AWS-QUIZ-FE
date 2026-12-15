@@ -128,16 +128,16 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
         />
         <AuthSessionValidator />
-        <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-border-default bg-header px-4 py-3 backdrop-blur-sm">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="text-base font-semibold text-fg transition hover:text-primary-text">
+        <header className="sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border-default bg-header px-3 py-2 backdrop-blur-sm sm:px-4 sm:py-3">
+          <div className="flex items-center gap-3">
+            <Link href="/" className="text-sm font-semibold text-fg transition hover:text-primary-text sm:text-base">
               AWS Quiz KR
             </Link>
-            <Link href="/pass-certifications" className="text-sm font-medium text-fg-muted transition hover:text-primary-text">
+            <Link href="/pass-certifications" className="text-xs font-medium text-fg-muted transition hover:text-primary-text sm:text-sm">
               합격 인증
             </Link>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
             <ThemeToggle />
             <HeaderAuth />
           </div>

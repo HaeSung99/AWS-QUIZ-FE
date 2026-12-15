@@ -37,7 +37,7 @@ function applyTheme(theme: Theme) {
   }
 }
 
-let listeners: Set<() => void> = new Set();
+const listeners: Set<() => void> = new Set();
 let cachedTheme: Theme = "system";
 
 function subscribe(callback: () => void) {

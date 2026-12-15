@@ -77,6 +77,8 @@ export default function AdminWorkbookPage() {
 
   const [saving, setSaving] = useState(false);
   const [savingItem, setSavingItem] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [menuWorkbookId, setMenuWorkbookId] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmMode, setConfirmMode] = useState("");
   const [confirmMessage, setConfirmMessage] = useState("");
@@ -97,19 +99,6 @@ export default function AdminWorkbookPage() {
     }
   })();
   const authRole = auth.user?.role ?? null;
-
-  const resizeChoiceValues = (nextCount: number) => {
-    setChoiceValues((prev) => {
-      const next = [...prev];
-      if (next.length < nextCount) {
-        return [
-          ...next,
-          ...Array.from({ length: nextCount - next.length }, () => ""),
-        ];
-      }
-      return next.slice(0, nextCount);
-    });
-  };
 
   const resetWorkbookForm = () => {
     setCertificationType("");
@@ -132,6 +121,7 @@ export default function AdminWorkbookPage() {
     }
     setEditingItemId("");
     setCategoryRecommendations([]);
+    setFieldErrors({});
   };
 
   const addChoice = () => {
@@ -298,27 +288,27 @@ export default function AdminWorkbookPage() {
     const choices = choiceValues
       .slice(0, choiceCount)
       .map((choice) => choice.trim());
-
-    if (choices.some((choice) => !choice)) {
-      showToast("보기 내용을 모두 입력해주세요.", "warning");
-      return;
-    }
     const answerIndex = Number(answerNumber) - 1;
+    const trimmedQuestionCategory = questionCategory.trim();
+    const nextErrors: Record<string, string> = {};
+    if (!questionDescription.trim()) {
+      nextErrors.description = "문제 설명을 입력해주세요.";
+    }
+    if (choices.some((choice) => !choice)) {
+      nextErrors.choices = "비어 있는 보기가 있습니다.";
+    }
     if (
       !Number.isInteger(answerIndex) ||
       answerIndex < 0 ||
       answerIndex >= choices.length
     ) {
-      showToast("정답 번호를 선택해주세요.", "warning");
-      return;
+      nextErrors.answer = "정답 보기의 번호를 선택해주세요.";
     }
-    if (!difficulty) {
-      showToast("난이도를 선택해주세요.", "warning");
-      return;
-    }
-    const trimmedQuestionCategory = questionCategory.trim();
-    if (!trimmedQuestionCategory) {
-      showToast("문제 종류를 선택해주세요.", "warning");
+    if (!difficulty) nextErrors.difficulty = "난이도를 선택해주세요.";
+    if (!trimmedQuestionCategory) nextErrors.category = "문제 종류를 선택해주세요.";
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) {
+      showToast(Object.values(nextErrors)[0], "warning");
       return;
     }
 
@@ -341,6 +331,8 @@ export default function AdminWorkbookPage() {
         showToast("문제 생성 완료", "success");
       }
       resetItemForm(true);
+      setFieldErrors({});
+      localStorage.removeItem(`aws-quiz-item-draft:${selectedWorkbookId}`);
       await loadItems(selectedWorkbookId);
       await loadData();
     } catch (err) {
@@ -483,6 +475,92 @@ export default function AdminWorkbookPage() {
     : editingItemId
       ? "문제 수정 모드"
       : "새 문제 생성 모드";
+
+  useEffect(() => {
+    if (!selectedWorkbookId || editingItemId) return;
+    try {
+      const raw = localStorage.getItem(`aws-quiz-item-draft:${selectedWorkbookId}`);
+      if (!raw) return;
+      const draft = JSON.parse(raw) as {
+        questionDescription?: string;
+        choiceValues?: string[];
+        choiceCount?: number;
+        answerNumber?: string;
+        hint?: string;
+        difficulty?: string;
+        questionCategory?: string;
+      };
+      if (draft.questionDescription) setQuestionDescription(draft.questionDescription);
+      if (Array.isArray(draft.choiceValues) && draft.choiceValues.length >= 2) {
+        setChoiceValues(draft.choiceValues);
+        setChoiceCount(draft.choiceCount ?? draft.choiceValues.length);
+      }
+      if (draft.answerNumber) setAnswerNumber(draft.answerNumber);
+      if (draft.hint) setHint(draft.hint);
+      if (draft.difficulty) setDifficulty(draft.difficulty);
+      if (draft.questionCategory) setQuestionCategory(draft.questionCategory);
+    } catch {
+      /* 손상된 초안은 무시 */
+    }
+  }, [selectedWorkbookId, editingItemId]);
+
+  useEffect(() => {
+    if (!selectedWorkbookId || editingItemId) return;
+    const hasContent =
+      questionDescription.trim().length > 0 ||
+      choiceValues.some((choice) => choice.trim()) ||
+      hint.trim().length > 0;
+    if (!hasContent) return;
+    const handle = window.setTimeout(() => {
+      localStorage.setItem(
+        `aws-quiz-item-draft:${selectedWorkbookId}`,
+        JSON.stringify({
+          questionDescription,
+          choiceValues,
+          choiceCount,
+          answerNumber,
+          hint,
+          difficulty,
+          questionCategory,
+        }),
+      );
+    }, 500);
+    return () => window.clearTimeout(handle);
+  }, [
+    selectedWorkbookId,
+    editingItemId,
+    questionDescription,
+    choiceValues,
+    choiceCount,
+    answerNumber,
+    hint,
+    difficulty,
+    questionCategory,
+  ]);
+
+  useEffect(() => {
+    if (!selectedWorkbookId) return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement;
+      if ((e.metaKey || e.ctrlKey) && (e.key === "Enter" || e.key.toLowerCase() === "s")) {
+        e.preventDefault();
+        const form = document.getElementById("quiz-item-form");
+        if (form instanceof HTMLFormElement) form.requestSubmit();
+        return;
+      }
+      if (typing) return;
+      const num = Number(e.key);
+      if (Number.isInteger(num) && num >= 1 && num <= choiceCount) {
+        setAnswerNumber(String(num));
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedWorkbookId, choiceCount]);
 
   const totalAttempts = useMemo(
     () => accuracyRows.reduce((acc, row) => acc + row.attemptCount, 0),
@@ -693,11 +771,18 @@ export default function AdminWorkbookPage() {
                       {accuracy ? `${accuracy.accuracy.toFixed(1)}%` : "-"}
                       {accuracy ? ` (참여 ${accuracy.attemptCount}명)` : ""}
                     </p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-surface">
+                      <div
+                        className="h-full rounded-full bg-primary"
+                        style={{ width: `${Math.max(0, Math.min(100, accuracy?.accuracy ?? 0))}%` }}
+                      />
+                    </div>
+                    <div className="mt-2 flex items-center justify-between gap-2">
                       <button
                         type="button"
                         onClick={() => {
                           setSelectedWorkbookId(workbook.id);
+                          setMenuWorkbookId("");
                           resetItemForm();
                           void loadItems(workbook.id);
                         }}
@@ -707,66 +792,86 @@ export default function AdminWorkbookPage() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setEditingWorkbookId(workbook.id);
-                          setCertificationType(workbook.certificationType);
-                          setTitle(workbook.title);
-                          setSummary(workbook.summary);
-                          setQuestionCount(workbook.questionCount);
-                        }}
+                        aria-expanded={menuWorkbookId === workbook.id}
+                        onClick={() =>
+                          setMenuWorkbookId((current) =>
+                            current === workbook.id ? "" : workbook.id,
+                          )
+                        }
                         className="cursor-pointer rounded border border-border-strong px-2 py-1 text-[11px] text-fg hover:bg-surface-hover"
                       >
-                        문제집 정보 수정
-                      </button>
-                      {workbook.status === "draft" ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setConfirmMode("publishWorkbook");
-                            setConfirmMessage(
-                              `「${workbook.title}」을(를) 게시하면 이용자 홈에 노출됩니다. (문항 수가 목표에 도달한 경우에만 목록에 표시됩니다) 진행할까요?`,
-                            );
-                            setConfirmWorkbookId(workbook.id);
-                            setConfirmItemId("");
-                            setConfirmOpen(true);
-                          }}
-                          className="cursor-pointer rounded bg-success/20 px-2 py-1 text-[11px] text-success hover:bg-success/30"
-                        >
-                          게시
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setConfirmMode("unpublishWorkbook");
-                            setConfirmMessage(
-                              `「${workbook.title}」게시를 취소하면 이용자에게 더 이상 보이지 않습니다. 진행할까요?`,
-                            );
-                            setConfirmWorkbookId(workbook.id);
-                            setConfirmItemId("");
-                            setConfirmOpen(true);
-                          }}
-                          className="cursor-pointer rounded bg-warning/20 px-2 py-1 text-[11px] text-warning hover:bg-warning/30"
-                        >
-                          게시 취소
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setConfirmMode("deleteWorkbook");
-                          setConfirmMessage(
-                            `문제집 "${workbook.title}"을(를) 정말 삭제하시겠습니까? 관련 문항도 함께 삭제될 수 있습니다.`,
-                          );
-                          setConfirmWorkbookId(workbook.id);
-                          setConfirmItemId("");
-                          setConfirmOpen(true);
-                        }}
-                        className="cursor-pointer rounded bg-danger/20 px-2 py-1 text-[11px] text-danger hover:bg-danger/30"
-                      >
-                        삭제
+                        메뉴
                       </button>
                     </div>
+                    {menuWorkbookId === workbook.id ? (
+                      <div className="mt-2 flex flex-col gap-1 rounded-lg border border-border-default bg-surface p-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingWorkbookId(workbook.id);
+                            setCertificationType(workbook.certificationType);
+                            setTitle(workbook.title);
+                            setSummary(workbook.summary);
+                            setQuestionCount(workbook.questionCount);
+                            setMenuWorkbookId("");
+                          }}
+                          className="cursor-pointer rounded px-2 py-1 text-left text-[11px] text-fg hover:bg-surface-hover"
+                        >
+                          문제집 정보 수정
+                        </button>
+                        {workbook.status === "draft" ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmMode("publishWorkbook");
+                              setConfirmMessage(
+                                `「${workbook.title}」을(를) 게시하면 이용자 홈에 노출됩니다. (문항 수가 목표에 도달한 경우에만 목록에 표시됩니다) 진행할까요?`,
+                              );
+                              setConfirmWorkbookId(workbook.id);
+                              setConfirmItemId("");
+                              setConfirmOpen(true);
+                              setMenuWorkbookId("");
+                            }}
+                            className="cursor-pointer rounded px-2 py-1 text-left text-[11px] text-success hover:bg-success/10"
+                          >
+                            게시
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setConfirmMode("unpublishWorkbook");
+                              setConfirmMessage(
+                                `「${workbook.title}」게시를 취소하면 이용자에게 더 이상 보이지 않습니다. 진행할까요?`,
+                              );
+                              setConfirmWorkbookId(workbook.id);
+                              setConfirmItemId("");
+                              setConfirmOpen(true);
+                              setMenuWorkbookId("");
+                            }}
+                            className="cursor-pointer rounded px-2 py-1 text-left text-[11px] text-warning hover:bg-warning/10"
+                          >
+                            게시 취소
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmMode("deleteWorkbook");
+                            setConfirmMessage(
+                              `문제집 "${workbook.title}"을(를) 정말 삭제하시겠습니까? 관련 문항도 함께 삭제될 수 있습니다.`,
+                            );
+                            setConfirmWorkbookId(workbook.id);
+                            setConfirmItemId("");
+                            setConfirmOpen(true);
+                            setMenuWorkbookId("");
+                          }}
+                          className="cursor-pointer rounded px-2 py-1 text-left text-[11px] text-danger hover:bg-danger/10"
+                        >
+                          삭제
+                        </button>
+                      </div>
+                    ) : null}
                   </article>
                 );
               })}
@@ -872,7 +977,18 @@ export default function AdminWorkbookPage() {
               ) : null}
               {selectedWorkbookId ? (
                 <>
+                  {editingItemId ? (
+                    <div className="mt-3 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
+                      {questionNumber}번 문제를 수정 중입니다. 저장하거나 수정을 취소하면 새 문제 작성으로 돌아갑니다.
+                    </div>
+                  ) : (
+                    <p className="mt-3 text-[11px] text-fg-subtle">
+                      초안은 이 브라우저에 자동 저장됩니다. Ctrl+Enter 또는 Ctrl+S로 저장, 입력란 밖에서는 1–8로 정답을 고릅니다.
+                    </p>
+                  )}
                   <form
+                    id="quiz-item-form"
+                    noValidate
                     onSubmit={onSaveItem}
                     className="mt-3 grid gap-2 md:grid-cols-2"
                   >
@@ -885,13 +1001,19 @@ export default function AdminWorkbookPage() {
                       className="rounded-lg border border-border-default bg-surface px-3 py-2 text-sm text-fg-muted"
                       required
                     />
-                    <div className="flex gap-2">
+                    <div className="flex flex-col gap-2">
+                      <label className="text-xs font-medium text-fg" htmlFor="question-category">
+                        문제 종류
+                      </label>
+                      <div className="flex gap-2">
                       <input
+                        id="question-category"
                         list="question-category-options"
                         type="text"
                         value={questionCategory}
                         onChange={(e) => setQuestionCategory(e.target.value)}
-                        className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
+                        aria-invalid={Boolean(fieldErrors.category)}
+                        className={`min-w-0 flex-1 rounded-lg border bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none ${fieldErrors.category ? "border-danger" : "border-border-default"}`}
                         placeholder={
                           usedQuestionCategories.length > 0
                             ? "기존 카테고리 선택 또는 직접 입력"
@@ -923,6 +1045,28 @@ export default function AdminWorkbookPage() {
                       >
                         {recommendingCategory ? "추천 중..." : "AI 추천"}
                       </button>
+                      </div>
+                      {usedQuestionCategories.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {usedQuestionCategories.map((category) => (
+                            <button
+                              key={category}
+                              type="button"
+                              onClick={() => setQuestionCategory(category)}
+                              className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                                questionCategory === category
+                                  ? "bg-ai text-white"
+                                  : "bg-ai-soft text-ai"
+                              }`}
+                            >
+                              {category}
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                      {fieldErrors.category ? (
+                        <p className="text-xs text-danger">{fieldErrors.category}</p>
+                      ) : null}
                     </div>
                     {categoryRecommendations.length > 0 ? (
                       <div className="md:col-span-2 rounded-lg border border-ai/40 bg-ai/10 p-3">
@@ -958,9 +1102,14 @@ export default function AdminWorkbookPage() {
                         </div>
                       </div>
                     ) : null}
+                    <label className="md:col-span-2 text-xs font-medium text-fg" htmlFor="question-description">
+                      문제 설명
+                    </label>
                     <textarea
+                      id="question-description"
                       ref={textareaRef}
                       value={questionDescription}
+                      aria-invalid={Boolean(fieldErrors.description)}
                       onChange={(e) => {
                         setQuestionDescription(e.target.value);
                         setCategoryRecommendations([]);
@@ -968,9 +1117,11 @@ export default function AdminWorkbookPage() {
                       }}
                       onFocus={(e) => autoGrow(e.target)}
                       placeholder="문제 설명"
-                      className="md:col-span-2 min-h-20 resize-none rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
-                      required
+                      className={`md:col-span-2 min-h-20 resize-none rounded-lg border bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none ${fieldErrors.description ? "border-danger" : "border-border-default"}`}
                     />
+                    {fieldErrors.description ? (
+                      <p className="md:col-span-2 text-xs text-danger">{fieldErrors.description}</p>
+                    ) : null}
                     <div className="md:col-span-2">
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <label className="text-xs font-medium text-fg">보기 (정답 선택)</label>
@@ -1038,21 +1189,38 @@ export default function AdminWorkbookPage() {
                       <p className="mt-2 text-[11px] text-fg-subtle">
                         번호를 클릭하면 정답으로 선택됩니다. {answerNumber ? `현재 정답: ${answerNumber}번` : "정답을 선택해주세요."}
                       </p>
+                      {fieldErrors.choices ? (
+                        <p className="text-xs text-danger">{fieldErrors.choices}</p>
+                      ) : null}
+                      {fieldErrors.answer ? (
+                        <p className="text-xs text-danger">{fieldErrors.answer}</p>
+                      ) : null}
                     </div>
                     <div className="grid gap-2">
+                      <label className="text-xs font-medium text-fg" htmlFor="question-difficulty">
+                        난이도
+                      </label>
                       <select
+                        id="question-difficulty"
                         value={difficulty}
+                        aria-invalid={Boolean(fieldErrors.difficulty)}
                         onChange={(e) => setDifficulty(e.target.value)}
-                        className="rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg focus:border-primary focus:outline-none"
-                        required
+                        className={`rounded-lg border bg-surface-2 px-3 py-2 text-sm text-fg focus:border-primary focus:outline-none ${fieldErrors.difficulty ? "border-danger" : "border-border-default"}`}
                       >
                         <option value="">난이도 선택</option>
                         <option value="상">상</option>
                         <option value="중">중</option>
                         <option value="하">하</option>
                       </select>
+                      {fieldErrors.difficulty ? (
+                        <p className="text-xs text-danger">{fieldErrors.difficulty}</p>
+                      ) : null}
                     </div>
+                    <label className="md:col-span-2 text-xs font-medium text-fg" htmlFor="question-hint">
+                      힌트 (선택)
+                    </label>
                     <input
+                      id="question-hint"
                       type="text"
                       value={hint}
                       onChange={(e) => setHint(e.target.value)}
@@ -1080,6 +1248,35 @@ export default function AdminWorkbookPage() {
                       </button>
                     ) : null}
                   </form>
+
+                  <section className="mt-4 rounded-lg border border-border-default bg-surface-2 p-4" aria-label="실시간 미리보기">
+                    <p className="text-xs font-semibold text-fg-muted">실시간 미리보기</p>
+                    <p className="mt-2 text-sm font-medium leading-relaxed text-fg">
+                      {questionNumber}번. {questionDescription.trim() || "문제 설명이 여기에 표시됩니다."}
+                    </p>
+                    <ul className="mt-3 flex flex-col gap-1.5">
+                      {choiceValues.slice(0, choiceCount).map((choice, idx) => {
+                        const selected = answerNumber === String(idx + 1);
+                        return (
+                          <li
+                            key={`preview-${idx}`}
+                            className={`rounded-lg border px-3 py-2 text-sm ${
+                              selected
+                                ? "border-success/50 bg-success-soft font-medium text-success"
+                                : "border-border-default bg-surface text-fg-muted"
+                            }`}
+                          >
+                            {idx + 1}. {choice.trim() || "(보기 내용)"}
+                            {selected ? " · 정답" : ""}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <p className="mt-2 text-[11px] text-fg-subtle">
+                      {questionCategory || "종류 미선택"} · {difficulty || "난이도 미선택"}
+                      {hint.trim() ? ` · 힌트: ${hint.trim()}` : ""}
+                    </p>
+                  </section>
 
                   <div className="mt-4 max-h-[340px] space-y-2 overflow-y-auto pr-1">
                     {items.map((item) => (
