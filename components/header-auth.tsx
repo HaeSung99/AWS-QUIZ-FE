@@ -93,13 +93,13 @@ export function HeaderAuth() {
       <>
         <Link
           href="/login"
-          className="rounded-md border border-neutral-600 px-3 py-1.5 text-sm text-neutral-200 transition hover:border-neutral-400 hover:bg-neutral-900"
+          className="rounded-lg border border-border-strong px-3 py-1.5 text-sm text-fg-muted transition hover:border-primary hover:bg-surface-hover hover:text-fg"
         >
           로그인
         </Link>
         <Link
           href="/signup"
-          className="rounded-md border border-amber-600/60 bg-amber-950/40 px-3 py-1.5 text-sm font-medium text-amber-100 transition hover:border-amber-500 hover:bg-amber-950/70"
+          className="rounded-lg bg-primary px-3 py-1.5 text-sm font-medium text-primary-fg transition hover:bg-primary-hover"
         >
           회원가입
         </Link>
@@ -112,21 +112,21 @@ export function HeaderAuth() {
       {isAdmin ? (
         <Link
           href="/admin"
-          className="rounded-md border border-sky-600/60 bg-sky-950/40 px-3 py-1.5 text-sm font-medium text-sky-100 transition hover:border-sky-500 hover:bg-sky-950/70"
+          className="rounded-lg border border-ai bg-ai-soft px-3 py-1.5 text-sm font-medium text-ai transition hover:bg-ai/10"
         >
           Admin
         </Link>
       ) : null}
       <Link
         href="/mypage"
-        className="rounded-md border border-neutral-600 px-3 py-1.5 text-sm text-neutral-200 transition hover:border-neutral-400 hover:bg-neutral-900"
+        className="rounded-lg border border-border-strong px-3 py-1.5 text-sm text-fg-muted transition hover:border-primary hover:bg-surface-hover hover:text-fg"
       >
         마이페이지
       </Link>
       <button
         type="button"
         onClick={handleLogout}
-        className="rounded-md border border-rose-600/60 bg-rose-950/40 px-3 py-1.5 text-sm font-medium text-rose-100 transition hover:border-rose-500 hover:bg-rose-950/70"
+        className="rounded-lg border border-danger/50 bg-danger-soft px-3 py-1.5 text-sm font-medium text-danger transition hover:bg-danger/10"
       >
         로그아웃
       </button>

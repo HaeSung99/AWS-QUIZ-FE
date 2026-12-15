@@ -10,7 +10,8 @@ import type {
 import Link from "next/link";
 import { formatDateTimeSeoul } from "@/lib/date-kst";
 import type { FormEvent } from "react";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { showToast } from "@/components/toast";
 
 type AuthUser = {
   id: number;
@@ -49,10 +50,6 @@ export default function AdminWorkbookPage() {
   const [accuracyRows, setAccuracyRows] = useState<WorkbookAccuracy[]>([]);
   const [items, setItems] = useState<QuestionItem[]>([]);
   const [selectedWorkbookId, setSelectedWorkbookId] = useState("");
-  const [message, setMessage] = useState("");
-  const [messageTone, setMessageTone] = useState<"success" | "error" | "info">(
-    "info",
-  );
   const [searchKeyword, setSearchKeyword] = useState("");
 
   const [certificationType, setCertificationType] = useState("");
@@ -122,17 +119,43 @@ export default function AdminWorkbookPage() {
     setEditingWorkbookId("");
   };
 
-  const resetItemForm = () => {
+  const resetItemForm = (keepMetadata = false) => {
     setQuestionNumber(1);
     setQuestionDescription("");
     setChoiceCount(4);
     setChoiceValues(["", "", "", ""]);
     setAnswerNumber("");
     setHint("");
-    setDifficulty("");
-    setQuestionCategory("");
+    if (!keepMetadata) {
+      setDifficulty("");
+      setQuestionCategory("");
+    }
     setEditingItemId("");
     setCategoryRecommendations([]);
+  };
+
+  const addChoice = () => {
+    if (choiceCount >= 8) return;
+    setChoiceCount((c) => c + 1);
+    setChoiceValues((prev) => [...prev, ""]);
+  };
+
+  const removeChoice = (idx: number) => {
+    if (choiceCount <= 2) return;
+    setChoiceCount((c) => c - 1);
+    setChoiceValues((prev) => prev.filter((_, i) => i !== idx));
+    const selectedIdx = Number(answerNumber) - 1;
+    if (idx === selectedIdx) {
+      setAnswerNumber("");
+    } else if (idx < selectedIdx) {
+      setAnswerNumber(String(selectedIdx));
+    }
+  };
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const autoGrow = (el: HTMLTextAreaElement) => {
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
   };
 
   const loadItems = async (workbookId: string) => {
@@ -177,8 +200,7 @@ export default function AdminWorkbookPage() {
       setUsedQuestionCategories(Array.isArray(categories) ? categories : []);
     } catch (err) {
       const text = getApiErrorMessage(err, "문제집 정보를 불러오지 못했습니다.");
-      setMessage(text || "문제집 정보를 불러오지 못했습니다.");
-      setMessageTone("error");
+      showToast(text || "문제집 정보를 불러오지 못했습니다.", "error");
       setWorkbooks([]);
       setAccuracyRows([]);
       setUsedQuestionCategories([]);
@@ -187,7 +209,6 @@ export default function AdminWorkbookPage() {
 
   useEffect(() => {
     if (!isApiConfigured() || !auth.token || authRole !== "admin") return;
-    setMessage("");
     void (async () => {
       await loadData();
     })();
@@ -195,8 +216,6 @@ export default function AdminWorkbookPage() {
 
   const saveWorkbook = async () => {
     if (!isApiConfigured() || !auth.token || authRole !== "admin") return;
-    setMessage("");
-    setMessageTone("info");
     setSaving(true);
     try {
       if (editingWorkbookId) {
@@ -206,8 +225,7 @@ export default function AdminWorkbookPage() {
           summary,
           questionCount,
         });
-        setMessage("문제집 수정 완료");
-        setMessageTone("success");
+        showToast("문제집 수정 완료", "success");
       } else {
         await adminApi.createWorkbook({
           certificationType,
@@ -215,15 +233,13 @@ export default function AdminWorkbookPage() {
           summary,
           questionCount,
         });
-        setMessage("문제집 생성 완료");
-        setMessageTone("success");
+        showToast("문제집 생성 완료", "success");
       }
       resetWorkbookForm();
       await loadData();
     } catch (err) {
       const text = getApiErrorMessage(err, "문제집 생성 실패");
-      setMessage(text || "문제집 생성 실패");
-      setMessageTone("error");
+      showToast(text || "문제집 생성 실패", "error");
     } finally {
       setSaving(false);
     }
@@ -243,8 +259,6 @@ export default function AdminWorkbookPage() {
 
   const onDeleteWorkbook = async (workbookId: string) => {
     if (!isApiConfigured() || !auth.token || authRole !== "admin") return;
-    setMessage("");
-    setMessageTone("info");
     try {
       await adminApi.deleteWorkbook(workbookId);
       if (selectedWorkbookId === workbookId) {
@@ -254,13 +268,11 @@ export default function AdminWorkbookPage() {
       if (editingWorkbookId === workbookId) {
         resetWorkbookForm();
       }
-      setMessage("문제집 삭제 완료");
-      setMessageTone("success");
+      showToast("문제집 삭제 완료", "success");
       await loadData();
     } catch (err) {
       const text = getApiErrorMessage(err, "문제집 삭제 실패");
-      setMessage(text || "문제집 삭제 실패");
-      setMessageTone("error");
+      showToast(text || "문제집 삭제 실패", "error");
     }
   };
 
@@ -277,10 +289,10 @@ export default function AdminWorkbookPage() {
       selectedWorkbook &&
       items.length >= selectedWorkbook.questionCount
     ) {
-      setMessage(
+      showToast(
         "목표 문항 수를 모두 채웠습니다. 새 문항을 추가하려면 목표 문항 수를 늘리거나 기존 문항을 삭제하세요.",
+        "error",
       );
-      setMessageTone("error");
       return;
     }
     const choices = choiceValues
@@ -288,8 +300,7 @@ export default function AdminWorkbookPage() {
       .map((choice) => choice.trim());
 
     if (choices.some((choice) => !choice)) {
-      setMessage("보기 내용을 모두 입력해주세요.");
-      setMessageTone("error");
+      showToast("보기 내용을 모두 입력해주세요.", "warning");
       return;
     }
     const answerIndex = Number(answerNumber) - 1;
@@ -298,24 +309,19 @@ export default function AdminWorkbookPage() {
       answerIndex < 0 ||
       answerIndex >= choices.length
     ) {
-      setMessage("정답 번호를 선택해주세요.");
-      setMessageTone("error");
+      showToast("정답 번호를 선택해주세요.", "warning");
       return;
     }
     if (!difficulty) {
-      setMessage("난이도를 선택해주세요.");
-      setMessageTone("error");
+      showToast("난이도를 선택해주세요.", "warning");
       return;
     }
     const trimmedQuestionCategory = questionCategory.trim();
     if (!trimmedQuestionCategory) {
-      setMessage("문제 종류를 선택해주세요.");
-      setMessageTone("error");
+      showToast("문제 종류를 선택해주세요.", "warning");
       return;
     }
 
-    setMessage("");
-    setMessageTone("info");
     setSavingItem(true);
     try {
       const payload = {
@@ -329,20 +335,17 @@ export default function AdminWorkbookPage() {
       };
       if (editingItemId) {
         await adminApi.updateWorkbookItem(selectedWorkbookId, editingItemId, payload);
-        setMessage("문제 수정 완료");
-        setMessageTone("success");
+        showToast("문제 수정 완료", "success");
       } else {
         await adminApi.createWorkbookItem(selectedWorkbookId, payload);
-        setMessage("문제 생성 완료");
-        setMessageTone("success");
+        showToast("문제 생성 완료", "success");
       }
-      resetItemForm();
+      resetItemForm(true);
       await loadItems(selectedWorkbookId);
       await loadData();
     } catch (err) {
       const text = getApiErrorMessage(err, "문제 저장 실패");
-      setMessage(text || "문제 저장 실패");
-      setMessageTone("error");
+      showToast(text || "문제 저장 실패", "error");
     } finally {
       setSavingItem(false);
     }
@@ -365,8 +368,6 @@ export default function AdminWorkbookPage() {
         ? allChoices[answerIndex]
         : "";
 
-    setMessage("");
-    setMessageTone("info");
     setRecommendingCategory(true);
     setCategoryRecommendations([]);
     try {
@@ -386,13 +387,11 @@ export default function AdminWorkbookPage() {
       if (recommendations.length > 0) {
         setQuestionCategory(recommendations[0].category);
       } else {
-        setMessage("추천 카테고리를 찾지 못했습니다.");
-        setMessageTone("error");
+        showToast("추천 카테고리를 찾지 못했습니다.", "warning");
       }
     } catch (err) {
       const text = getApiErrorMessage(err, "카테고리 추천 실패");
-      setMessage(text || "카테고리 추천 실패");
-      setMessageTone("error");
+      showToast(text || "카테고리 추천 실패", "error");
     } finally {
       setRecommendingCategory(false);
     }
@@ -421,8 +420,6 @@ export default function AdminWorkbookPage() {
       !selectedWorkbookId
     )
       return;
-    setMessage("");
-    setMessageTone("info");
     try {
       const target = items.find((item) => item.id === itemId);
       const deletedNumber = target?.questionNumber ?? 0;
@@ -440,13 +437,11 @@ export default function AdminWorkbookPage() {
           )
           .sort((a, b) => a.questionNumber - b.questionNumber),
       );
-      setMessage("문제 삭제 완료");
-      setMessageTone("success");
+      showToast("문제 삭제 완료", "success");
       await loadItems(selectedWorkbookId);
     } catch (err) {
       const text = getApiErrorMessage(err, "문제 삭제 실패");
-      setMessage(text || "문제 삭제 실패");
-      setMessageTone("error");
+      showToast(text || "문제 삭제 실패", "error");
     }
   };
 
@@ -503,21 +498,18 @@ export default function AdminWorkbookPage() {
     status: "draft" | "published",
   ) => {
     if (!isApiConfigured() || !auth.token || authRole !== "admin") return;
-    setMessage("");
-    setMessageTone("info");
     try {
       await adminApi.updateWorkbook(workbookId, { status });
-      setMessage(
+      showToast(
         status === "published"
           ? "게시되었습니다."
           : "게시가 취소되었습니다. (이용자 목록에서 숨깁니다)",
+        "success",
       );
-      setMessageTone("success");
       await loadData();
     } catch (err) {
       const text = getApiErrorMessage(err, "상태를 변경하지 못했습니다.");
-      setMessage(text || "상태를 변경하지 못했습니다.");
-      setMessageTone("error");
+      showToast(text || "상태를 변경하지 못했습니다.", "error");
     }
   };
 
@@ -553,7 +545,7 @@ export default function AdminWorkbookPage() {
 
   if (!isHydrated) {
     return (
-      <main className="flex flex-1 items-center justify-center text-neutral-300">
+      <main className="flex flex-1 items-center justify-center bg-canvas text-fg-muted">
         확인 중...
       </main>
     );
@@ -561,7 +553,7 @@ export default function AdminWorkbookPage() {
 
   if (!isApiConfigured() || !ACCESS_TOKEN_KEY || !AUTH_USER_KEY) {
     return (
-      <main className="flex flex-1 items-center justify-center text-neutral-300">
+      <main className="flex flex-1 items-center justify-center bg-canvas text-fg-muted">
         환경변수 설정을 확인해주세요.
       </main>
     );
@@ -569,22 +561,22 @@ export default function AdminWorkbookPage() {
 
   if (!auth.token || !auth.user || authRole !== "admin") {
     return (
-      <main className="flex flex-1 items-center justify-center px-4">
-        <div className="w-full max-w-md rounded-lg border border-neutral-700 bg-neutral-950/70 p-6 text-center">
-          <h1 className="text-lg font-semibold text-neutral-100">
+      <main className="flex flex-1 items-center justify-center bg-canvas px-4">
+        <div className="w-full max-w-md rounded-lg border border-border-default bg-surface p-6 text-center shadow-card">
+          <h1 className="text-lg font-semibold text-fg">
             Admin 접근 제한
           </h1>
-          <p className="mt-2 text-sm text-neutral-400">
+          <p className="mt-2 text-sm text-fg-muted">
             관리자 계정으로 로그인해야 합니다.
           </p>
           <div className="mt-4 flex items-center justify-center gap-3">
             <Link
               href="/login"
-              className="rounded-md border border-neutral-500 px-3 py-1.5 text-sm"
+              className="rounded-md border border-border-strong px-3 py-1.5 text-sm text-fg hover:bg-surface-hover"
             >
               로그인
             </Link>
-            <Link href="/" className="text-sm text-sky-400 hover:underline">
+            <Link href="/" className="text-sm text-primary-text hover:underline">
               메인으로
             </Link>
           </div>
@@ -594,57 +586,69 @@ export default function AdminWorkbookPage() {
   }
 
   return (
-    <main className="flex flex-1 bg-black text-neutral-100">
-      <aside className="w-60 shrink-0 border-r border-neutral-800 bg-neutral-950 p-4">
-        <h1 className="text-base font-semibold">Admin Dashboard</h1>
+    <main className="flex flex-1 flex-col bg-canvas text-fg md:flex-row">
+      <aside className="hidden w-60 shrink-0 border-r border-border-default bg-surface p-4 md:block">
+        <h1 className="text-base font-semibold text-fg">Admin Dashboard</h1>
         <div className="mt-5 flex flex-col gap-2">
           <Link
             href="/admin"
-            className="rounded-md border border-neutral-700 px-3 py-2 text-sm"
+            className="rounded-lg border border-border-default px-3 py-2 text-sm text-fg hover:bg-surface-hover"
           >
             통계
           </Link>
           <Link
             href="/admin/notice"
-            className="rounded-md border border-neutral-700 px-3 py-2 text-sm"
+            className="rounded-lg border border-border-default px-3 py-2 text-sm text-fg hover:bg-surface-hover"
           >
             공지
           </Link>
           <Link
             href="/admin/workbook"
-            className="rounded-md border border-sky-500 bg-sky-950/30 px-3 py-2 text-sm text-sky-200"
+            className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-fg"
           >
             문제집
           </Link>
         </div>
       </aside>
 
-      <section className="flex-1 p-6">
+      <nav className="flex border-b border-border-default bg-surface md:hidden">
+        <Link href="/admin" className="flex-1 px-4 py-3 text-center text-sm text-fg-muted hover:bg-surface-hover">
+          통계
+        </Link>
+        <Link href="/admin/notice" className="flex-1 px-4 py-3 text-center text-sm text-fg-muted hover:bg-surface-hover">
+          공지
+        </Link>
+        <Link href="/admin/workbook" className="flex-1 border-b-2 border-primary bg-primary/10 px-4 py-3 text-center text-sm font-medium text-primary-text">
+          문제집
+        </Link>
+      </nav>
+
+      <section className="flex-1 p-4 md:p-6">
         <div className="grid gap-4 md:grid-cols-3">
-          <article className="rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
-            <p className="text-xs text-neutral-500">문제집 수</p>
-            <p className="mt-1 text-2xl font-semibold">{workbooks.length}</p>
+          <article className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
+            <p className="text-xs text-fg-subtle">문제집 수</p>
+            <p className="mt-1 text-2xl font-semibold text-fg">{workbooks.length}</p>
           </article>
-          <article className="rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
-            <p className="text-xs text-neutral-500">총 풀이 시도</p>
-            <p className="mt-1 text-2xl font-semibold">{totalAttempts}</p>
+          <article className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
+            <p className="text-xs text-fg-subtle">총 풀이 시도</p>
+            <p className="mt-1 text-2xl font-semibold text-fg">{totalAttempts}</p>
           </article>
-          <article className="rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
-            <p className="text-xs text-neutral-500">문제집 평균 정답률</p>
-            <p className="mt-1 text-2xl font-semibold">{avgAccuracy}%</p>
+          <article className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
+            <p className="text-xs text-fg-subtle">문제집 평균 정답률</p>
+            <p className="mt-1 text-2xl font-semibold text-fg">{avgAccuracy}%</p>
           </article>
         </div>
 
         <div className="mt-4 grid gap-4 xl:grid-cols-[1.1fr_1.9fr]">
-          <section className="rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
+          <section className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">문제집 목록</h2>
+              <h2 className="text-base font-semibold text-fg">문제집 목록</h2>
               <input
                 type="search"
                 value={searchKeyword}
                 onChange={(e) => setSearchKeyword(e.target.value)}
                 placeholder="검색"
-                className="w-28 rounded-md border border-neutral-700 bg-black px-2 py-1 text-xs"
+                className="w-28 rounded-lg border border-border-default bg-surface-2 px-2 py-1 text-xs text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
               />
             </div>
             <div className="mt-3 max-h-[560px] space-y-2 overflow-y-auto pr-1">
@@ -654,37 +658,37 @@ export default function AdminWorkbookPage() {
                 return (
                   <article
                     key={workbook.id}
-                    className={`rounded-md border p-3 ${
+                    className={`rounded-lg border p-3 ${
                       selected
-                        ? "border-sky-500 bg-sky-950/20"
-                        : "border-neutral-700 bg-black/40"
+                        ? "border-primary bg-primary/10"
+                        : "border-border-default bg-surface-2"
                     }`}
                   >
-                    <p className="text-[11px] text-neutral-500">
+                    <p className="text-[11px] text-fg-subtle">
                       {workbook.certificationType}
                     </p>
-                    <p className="mt-1 text-sm font-medium leading-snug">
+                    <p className="mt-1 text-sm font-medium leading-snug text-fg">
                       {workbook.title}
                     </p>
                     <p className="mt-1 text-[10px] font-medium">
                       <span
                         className={
                           workbook.status === "draft"
-                            ? "text-amber-300"
-                            : "text-emerald-300/90"
+                            ? "text-warning"
+                            : "text-success"
                         }
                       >
                         {workbook.status === "draft" ? "게시전" : "게시완료"}
                       </span>
                     </p>
-                    <p className="mt-1 line-clamp-2 text-xs text-neutral-400">
+                    <p className="mt-1 line-clamp-2 text-xs text-fg-muted">
                       {workbook.summary}
                     </p>
-                    <p className="mt-1 text-[10px] text-neutral-500">
+                    <p className="mt-1 text-[10px] text-fg-subtle">
                       작성일 {formatDateTimeSeoul(workbook.createdAt)} / 수정일{" "}
                       {formatDateTimeSeoul(workbook.updatedAt)}
                     </p>
-                    <p className="mt-2 text-[11px] text-sky-300/90">
+                    <p className="mt-2 text-[11px] text-primary-text">
                       정답률{" "}
                       {accuracy ? `${accuracy.accuracy.toFixed(1)}%` : "-"}
                       {accuracy ? ` (참여 ${accuracy.attemptCount}명)` : ""}
@@ -697,7 +701,7 @@ export default function AdminWorkbookPage() {
                           resetItemForm();
                           void loadItems(workbook.id);
                         }}
-                        className="cursor-pointer rounded border border-neutral-500 px-2 py-1 text-[11px]"
+                        className="cursor-pointer rounded border border-border-strong px-2 py-1 text-[11px] text-fg hover:bg-surface-hover"
                       >
                         문제집 선택
                       </button>
@@ -710,7 +714,7 @@ export default function AdminWorkbookPage() {
                           setSummary(workbook.summary);
                           setQuestionCount(workbook.questionCount);
                         }}
-                        className="cursor-pointer rounded border border-neutral-500 px-2 py-1 text-[11px]"
+                        className="cursor-pointer rounded border border-border-strong px-2 py-1 text-[11px] text-fg hover:bg-surface-hover"
                       >
                         문제집 정보 수정
                       </button>
@@ -726,7 +730,7 @@ export default function AdminWorkbookPage() {
                             setConfirmItemId("");
                             setConfirmOpen(true);
                           }}
-                          className="cursor-pointer rounded border border-emerald-500/70 bg-emerald-950/30 px-2 py-1 text-[11px] text-emerald-200"
+                          className="cursor-pointer rounded bg-success/20 px-2 py-1 text-[11px] text-success hover:bg-success/30"
                         >
                           게시
                         </button>
@@ -742,7 +746,7 @@ export default function AdminWorkbookPage() {
                             setConfirmItemId("");
                             setConfirmOpen(true);
                           }}
-                          className="cursor-pointer rounded border border-amber-500/60 bg-amber-950/20 px-2 py-1 text-[11px] text-amber-200"
+                          className="cursor-pointer rounded bg-warning/20 px-2 py-1 text-[11px] text-warning hover:bg-warning/30"
                         >
                           게시 취소
                         </button>
@@ -752,13 +756,13 @@ export default function AdminWorkbookPage() {
                         onClick={() => {
                           setConfirmMode("deleteWorkbook");
                           setConfirmMessage(
-                            `문제집 \"${workbook.title}\"을(를) 정말 삭제하시겠습니까? 관련 문항도 함께 삭제될 수 있습니다.`,
+                            `문제집 "${workbook.title}"을(를) 정말 삭제하시겠습니까? 관련 문항도 함께 삭제될 수 있습니다.`,
                           );
                           setConfirmWorkbookId(workbook.id);
                           setConfirmItemId("");
                           setConfirmOpen(true);
                         }}
-                        className="cursor-pointer rounded border border-rose-500/70 bg-rose-950/30 px-2 py-1 text-[11px] text-rose-200"
+                        className="cursor-pointer rounded bg-danger/20 px-2 py-1 text-[11px] text-danger hover:bg-danger/30"
                       >
                         삭제
                       </button>
@@ -770,11 +774,11 @@ export default function AdminWorkbookPage() {
           </section>
 
           <div className="space-y-4">
-            <section className="rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
-              <h3 className="text-base font-semibold">
+            <section className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
+              <h3 className="text-base font-semibold text-fg">
                 {editingWorkbookId ? "문제집 수정" : "문제집 생성"}
               </h3>
-              <p className="mt-1 text-xs text-sky-300">{workbookFormMode}</p>
+              <p className="mt-1 text-xs text-primary-text">{workbookFormMode}</p>
               <form
                 onSubmit={onCreateWorkbook}
                 className="mt-3 grid gap-2 md:grid-cols-2"
@@ -784,7 +788,7 @@ export default function AdminWorkbookPage() {
                   value={certificationType}
                   onChange={(e) => setCertificationType(e.target.value)}
                   placeholder="자격증 종류 (예: SAA-C03)"
-                  className="rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
+                  className="rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
                   required
                 />
                 <input
@@ -793,7 +797,7 @@ export default function AdminWorkbookPage() {
                   onChange={(e) => setQuestionCount(Number(e.target.value))}
                   min={1}
                   placeholder="문항 수"
-                  className="rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
+                  className="rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
                   required
                 />
                 <input
@@ -801,20 +805,20 @@ export default function AdminWorkbookPage() {
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="문제집 제목"
-                  className="md:col-span-2 rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
+                  className="md:col-span-2 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
                   required
                 />
                 <textarea
                   value={summary}
                   onChange={(e) => setSummary(e.target.value)}
                   placeholder="간단 설명"
-                  className="md:col-span-2 min-h-20 rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
+                  className="md:col-span-2 min-h-20 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
                   required
                 />
                 <button
                   type="submit"
                   disabled={saving}
-                  className="cursor-pointer rounded-md border border-amber-500/70 bg-amber-950/30 px-3 py-2 text-sm text-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="cursor-pointer rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {saving
                     ? "저장 중..."
@@ -826,7 +830,7 @@ export default function AdminWorkbookPage() {
                   <button
                     type="button"
                     onClick={resetWorkbookForm}
-                    className="cursor-pointer rounded-md border border-neutral-600 px-3 py-2 text-sm text-neutral-200"
+                    className="cursor-pointer rounded-lg border border-border-strong px-3 py-2 text-sm text-fg hover:bg-surface-hover"
                   >
                     수정 취소
                   </button>
@@ -834,23 +838,23 @@ export default function AdminWorkbookPage() {
               </form>
             </section>
 
-            <section className="rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
-              <h3 className="text-base font-semibold">
+            <section className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
+              <h3 className="text-base font-semibold text-fg">
                 문제 관리{" "}
                 {selectedWorkbook ? `- ${selectedWorkbook.title}` : ""}
               </h3>
-              <p className="mt-1 text-xs text-amber-300">{itemFormMode}</p>
+              <p className="mt-1 text-xs text-warning">{itemFormMode}</p>
               {atNewItemLimit ? (
-                <p className="mt-2 text-xs text-amber-200/90">
+                <p className="mt-2 text-xs text-warning">
                   목표 문항 수({selectedWorkbook?.questionCount}문항)를 모두
                   채웠습니다. 새 문항을 추가하려면 상단에서 목표 문항 수를
                   늘리거나 기존 문항을 삭제하세요.
                 </p>
               ) : null}
               {selectedWorkbook ? (
-                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-neutral-700 bg-black/40 px-3 py-2 text-xs text-neutral-300">
+                <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-xs text-fg-muted">
                   <span>선택 문제집: {selectedWorkbook.title}</span>
-                  <span className="text-neutral-500">
+                  <span className="text-fg-subtle">
                     / 목표 문항 수 {selectedWorkbook.questionCount}
                   </span>
                   <button
@@ -860,7 +864,7 @@ export default function AdminWorkbookPage() {
                       setItems([]);
                       resetItemForm();
                     }}
-                    className="cursor-pointer rounded border border-neutral-600 px-2 py-1 text-[11px]"
+                    className="cursor-pointer rounded border border-border-strong px-2 py-1 text-[11px] text-fg hover:bg-surface-hover"
                   >
                     선택 해제
                   </button>
@@ -878,7 +882,7 @@ export default function AdminWorkbookPage() {
                       value={questionNumber}
                       readOnly
                       placeholder="문제 번호(자동)"
-                      className="rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-300"
+                      className="rounded-lg border border-border-default bg-surface px-3 py-2 text-sm text-fg-muted"
                       required
                     />
                     <div className="flex gap-2">
@@ -887,7 +891,7 @@ export default function AdminWorkbookPage() {
                         type="text"
                         value={questionCategory}
                         onChange={(e) => setQuestionCategory(e.target.value)}
-                        className="min-w-0 flex-1 rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
+                        className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
                         placeholder={
                           usedQuestionCategories.length > 0
                             ? "기존 카테고리 선택 또는 직접 입력"
@@ -908,7 +912,7 @@ export default function AdminWorkbookPage() {
                           usedQuestionCategories.length === 0 ||
                           recommendingCategory
                         }
-                        className="shrink-0 cursor-pointer rounded-md border border-sky-500/70 bg-sky-950/30 px-3 py-2 text-xs text-sky-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="shrink-0 cursor-pointer rounded-lg bg-ai px-3 py-2 text-xs font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
                         title={
                           !questionDescription.trim()
                             ? "문제 설명을 입력하면 추천할 수 있습니다."
@@ -921,8 +925,8 @@ export default function AdminWorkbookPage() {
                       </button>
                     </div>
                     {categoryRecommendations.length > 0 ? (
-                      <div className="md:col-span-2 rounded-md border border-sky-700/60 bg-sky-950/20 p-3">
-                        <p className="text-xs font-medium text-sky-200">
+                      <div className="md:col-span-2 rounded-lg border border-ai/40 bg-ai/10 p-3">
+                        <p className="text-xs font-medium text-ai">
                           임베딩 유사도 기반 카테고리 Top 3
                         </p>
                         <div className="mt-2 grid gap-2 md:grid-cols-3">
@@ -931,20 +935,20 @@ export default function AdminWorkbookPage() {
                               key={`${item.category}-${index}`}
                               type="button"
                               onClick={() => setQuestionCategory(item.category)}
-                              className={`cursor-pointer rounded-md border px-3 py-2 text-left text-xs transition ${
+                              className={`cursor-pointer rounded-lg border px-3 py-2 text-left text-xs transition ${
                                 questionCategory === item.category
-                                  ? "border-sky-400 bg-sky-900/50 text-sky-100"
-                                  : "border-neutral-700 bg-black/40 text-neutral-300 hover:border-sky-500"
+                                  ? "border-ai bg-ai/20 text-ai"
+                                  : "border-border-default bg-surface-2 text-fg-muted hover:border-ai/50"
                               }`}
                             >
                               <span className="font-semibold">
                                 {index + 1}. {item.category}
                               </span>
-                              <span className="mt-1 block text-[11px] text-neutral-400">
+                              <span className="mt-1 block text-[11px] text-fg-muted">
                                 점수 {(item.score * 100).toFixed(1)}점 · 유사
                                 문제 {item.similarQuestionCount}개
                               </span>
-                              <span className="mt-1 block text-[11px] text-neutral-500">
+                              <span className="mt-1 block text-[11px] text-fg-subtle">
                                 최고 {((item.maxSimilarity ?? 0) * 100).toFixed(1)}% /
                                 평균 {((item.averageSimilarity ?? 0) * 100).toFixed(1)}
                                 %
@@ -955,82 +959,91 @@ export default function AdminWorkbookPage() {
                       </div>
                     ) : null}
                     <textarea
+                      ref={textareaRef}
                       value={questionDescription}
                       onChange={(e) => {
                         setQuestionDescription(e.target.value);
                         setCategoryRecommendations([]);
+                        autoGrow(e.target);
                       }}
+                      onFocus={(e) => autoGrow(e.target)}
                       placeholder="문제 설명"
-                      className="md:col-span-2 min-h-20 rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
+                      className="md:col-span-2 min-h-20 resize-none rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
                       required
                     />
-                    <div className="grid gap-2">
-                      <label className="text-xs text-neutral-400">
-                        보기 개수
-                      </label>
-                      <select
-                        value={choiceCount}
-                        onChange={(e) => {
-                          const nextCount = Number(e.target.value);
-                          setChoiceCount(nextCount);
-                          resizeChoiceValues(nextCount);
-                          setAnswerNumber("");
-                        }}
-                        className="rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
-                      >
-                        {[2, 3, 4, 5, 6, 7, 8].map((count) => (
-                          <option key={`choice-count-${count}`} value={count}>
-                            {count}개
-                          </option>
-                        ))}
-                      </select>
+                    <div className="md:col-span-2">
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <label className="text-xs font-medium text-fg">보기 (정답 선택)</label>
+                        <button
+                          type="button"
+                          onClick={addChoice}
+                          disabled={choiceCount >= 8}
+                          className="flex items-center gap-1 rounded-lg bg-primary/10 px-2 py-1 text-xs font-medium text-primary-text hover:bg-primary/20 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                          </svg>
+                          보기 추가
+                        </button>
+                      </div>
                       <div className="space-y-2">
                         {Array.from({ length: choiceCount }, (_, idx) => (
-                          <input
-                            key={`choice-input-${idx + 1}`}
-                            type="text"
-                            value={choiceValues[idx] ?? ""}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              setChoiceValues((prev) => {
-                                const next = [...prev];
-                                next[idx] = value;
-                                return next;
-                              });
-                            }}
-                            placeholder={`${idx + 1}번 보기`}
-                            className="w-full rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
-                            required
-                          />
+                          <div key={`choice-row-${idx}`} className="flex items-center gap-2">
+                            <label
+                              className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition ${
+                                answerNumber === String(idx + 1)
+                                  ? "border-success bg-success text-white"
+                                  : "border-border-strong bg-surface hover:border-primary"
+                              }`}
+                            >
+                              <input
+                                type="radio"
+                                name="answer-radio"
+                                value={idx + 1}
+                                checked={answerNumber === String(idx + 1)}
+                                onChange={(e) => setAnswerNumber(e.target.value)}
+                                className="sr-only"
+                              />
+                              <span className="text-xs font-semibold">{idx + 1}</span>
+                            </label>
+                            <input
+                              type="text"
+                              value={choiceValues[idx] ?? ""}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                setChoiceValues((prev) => {
+                                  const next = [...prev];
+                                  next[idx] = value;
+                                  return next;
+                                });
+                              }}
+                              placeholder={`${idx + 1}번 보기 내용`}
+                              className="min-w-0 flex-1 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
+                              required
+                            />
+                            <button
+                              type="button"
+                              onClick={() => removeChoice(idx)}
+                              disabled={choiceCount <= 2}
+                              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border-default text-fg-muted transition hover:border-danger hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-30"
+                              title="보기 삭제"
+                            >
+                              <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                              </svg>
+                            </button>
+                          </div>
                         ))}
                       </div>
+                      <p className="mt-2 text-[11px] text-fg-subtle">
+                        번호를 클릭하면 정답으로 선택됩니다. {answerNumber ? `현재 정답: ${answerNumber}번` : "정답을 선택해주세요."}
+                      </p>
                     </div>
                     <div className="grid gap-2">
                       <select
-                        value={answerNumber}
-                        onChange={(e) => setAnswerNumber(e.target.value)}
-                        className="rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
-                        required
-                      >
-                        <option value="">정답 번호 선택</option>
-                        {Array.from({ length: choiceCount }, (_, idx) => (
-                          <option
-                            key={`answer-number-${idx + 1}`}
-                            value={idx + 1}
-                          >
-                            {idx + 1}번 -{" "}
-                            {(choiceValues[idx] ?? "").trim() ||
-                              "(보기 내용 입력 필요)"}
-                          </option>
-                        ))}
-                      </select>
-                      <p className="text-[11px] text-neutral-500">
-                        정답 선택은 "번호 - 보기 내용"을 확인하고 선택하세요.
-                      </p>
-                      <select
                         value={difficulty}
                         onChange={(e) => setDifficulty(e.target.value)}
-                        className="rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
+                        className="rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg focus:border-primary focus:outline-none"
                         required
                       >
                         <option value="">난이도 선택</option>
@@ -1044,12 +1057,12 @@ export default function AdminWorkbookPage() {
                       value={hint}
                       onChange={(e) => setHint(e.target.value)}
                       placeholder="힌트 (선택)"
-                      className="md:col-span-2 rounded-md border border-neutral-700 bg-black px-3 py-2 text-sm"
+                      className="md:col-span-2 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
                     />
                     <button
                       type="submit"
                       disabled={savingItem || atNewItemLimit}
-                      className="cursor-pointer rounded-md border border-amber-500/70 bg-amber-950/30 px-3 py-2 text-sm text-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                      className="cursor-pointer rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-fg hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       {savingItem
                         ? "저장 중..."
@@ -1060,8 +1073,8 @@ export default function AdminWorkbookPage() {
                     {editingItemId ? (
                       <button
                         type="button"
-                        onClick={resetItemForm}
-                        className="cursor-pointer rounded-md border border-neutral-600 px-3 py-2 text-sm text-neutral-200"
+                        onClick={() => resetItemForm()}
+                        className="cursor-pointer rounded-lg border border-border-strong px-3 py-2 text-sm text-fg hover:bg-surface-hover"
                       >
                         수정 취소
                       </button>
@@ -1072,12 +1085,12 @@ export default function AdminWorkbookPage() {
                     {items.map((item) => (
                       <article
                         key={item.id}
-                        className="rounded-md border border-neutral-700 bg-black/40 px-3 py-3"
+                        className="rounded-lg border border-border-default bg-surface-2 px-3 py-3"
                       >
-                        <p className="text-sm font-medium">
+                        <p className="text-sm font-medium text-fg">
                           {item.questionNumber}번. {item.questionDescription}
                         </p>
-                        <p className="mt-1 text-xs text-neutral-400">
+                        <p className="mt-1 text-xs text-fg-muted">
                           난이도: {item.difficulty} / 종류:{" "}
                           {item.questionCategory} / 정답: {item.answer}
                         </p>
@@ -1105,7 +1118,7 @@ export default function AdminWorkbookPage() {
                               setQuestionCategory(item.questionCategory);
                               setCategoryRecommendations([]);
                             }}
-                            className="cursor-pointer rounded border border-neutral-500 px-2 py-1 text-[11px]"
+                            className="cursor-pointer rounded border border-border-strong px-2 py-1 text-[11px] text-fg hover:bg-surface-hover"
                           >
                             이 문제 수정
                           </button>
@@ -1120,7 +1133,7 @@ export default function AdminWorkbookPage() {
                               setConfirmWorkbookId("");
                               setConfirmOpen(true);
                             }}
-                            className="cursor-pointer rounded border border-rose-500/70 bg-rose-950/30 px-2 py-1 text-[11px] text-rose-200"
+                            className="cursor-pointer rounded bg-danger/20 px-2 py-1 text-[11px] text-danger hover:bg-danger/30"
                           >
                             삭제
                           </button>
@@ -1130,7 +1143,7 @@ export default function AdminWorkbookPage() {
                   </div>
                 </>
               ) : (
-                <p className="mt-3 text-sm text-neutral-400">
+                <p className="mt-3 text-sm text-fg-muted">
                   왼쪽 목록에서 문제집을 선택하면 문제 CRUD를 사용할 수
                   있습니다.
                 </p>
@@ -1139,22 +1152,9 @@ export default function AdminWorkbookPage() {
           </div>
         </div>
 
-        {message ? (
-          <p
-            className={`mt-3 text-sm ${
-              messageTone === "error"
-                ? "text-rose-400"
-                : messageTone === "success"
-                  ? "text-emerald-400"
-                  : "text-amber-300"
-            }`}
-          >
-            {message}
-          </p>
-        ) : null}
         {confirmOpen ? (
           <div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-canvas/80 p-4 backdrop-blur-sm"
             role="presentation"
             onClick={(e) => {
               if (e.target === e.currentTarget) setConfirmOpen(false);
@@ -1164,29 +1164,29 @@ export default function AdminWorkbookPage() {
               role="dialog"
               aria-modal="true"
               aria-labelledby="admin-confirm-title"
-              className="w-full max-w-md rounded-xl border border-neutral-600 bg-neutral-950 p-5 shadow-2xl ring-1 ring-white/10"
+              className="w-full max-w-md rounded-xl border border-border-default bg-surface p-5 shadow-2xl"
             >
               <h2
                 id="admin-confirm-title"
-                className="text-lg font-semibold text-neutral-50"
+                className="text-lg font-semibold text-fg"
               >
                 작업 확인
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-neutral-300">
+              <p className="mt-3 text-sm leading-relaxed text-fg-muted">
                 {confirmMessage}
               </p>
               <div className="mt-5 flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setConfirmOpen(false)}
-                  className="cursor-pointer rounded-lg border border-neutral-600 bg-neutral-900 px-4 py-2 text-sm font-medium text-neutral-200 transition hover:bg-neutral-800"
+                  className="cursor-pointer rounded-lg border border-border-strong bg-surface px-4 py-2 text-sm font-medium text-fg transition hover:bg-surface-hover"
                 >
                   취소
                 </button>
                 <button
                   type="button"
                   onClick={() => void onConfirmAction()}
-                  className="cursor-pointer rounded-lg border-2 border-amber-500/70 bg-amber-950/40 px-4 py-2 text-sm font-semibold text-amber-100 transition hover:border-amber-400"
+                  className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg transition hover:bg-primary-hover"
                 >
                   확인
                 </button>

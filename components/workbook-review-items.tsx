@@ -1,61 +1,104 @@
-import { formatChoiceLine } from "@/lib/format-choice";
-import type { ReviewItem } from "@/lib/api";
+"use client";
 
-type WorkbookReviewItemsProps = {
-  items: ReviewItem[];
-  /** 문항 li에 붙일 id 접두사 (퀴즈 결과에서 번호 클릭 시 스크롤용) */
-  itemIdPrefix?: string;
-};
+import type { ReviewItem } from "@/lib/api";
 
 export function WorkbookReviewItems({
   items,
-  itemIdPrefix = "review-item",
-}: WorkbookReviewItemsProps) {
-  const sorted = [...items].sort((a, b) => a.questionNumber - b.questionNumber);
+  itemIdPrefix,
+}: {
+  items: ReviewItem[];
+  itemIdPrefix?: string;
+}) {
+  if (items.length === 0) {
+    return (
+      <p className="py-4 text-center text-sm text-fg-subtle">
+        채점 결과가 없습니다.
+      </p>
+    );
+  }
 
   return (
-    <ul className="flex flex-col gap-3">
-      {sorted.map((item) => (
-        <li
-          key={item.questionId}
-          id={`${itemIdPrefix}-${item.questionId}`}
-          className="scroll-mt-4 rounded-lg border border-neutral-800/80 bg-black/40 p-3"
-        >
-          <div className="flex flex-wrap items-center gap-2 text-[10px]">
-            <span className="tabular-nums text-neutral-500">
-              문항 #{item.questionNumber}
-            </span>
-            <span
-              className={
-                item.isCorrect
-                  ? "font-semibold text-emerald-400"
-                  : "font-semibold text-rose-400"
-              }
-            >
-              {item.isCorrect ? "정답" : "오답"}
-            </span>
-            <span className="text-neutral-600">{item.questionCategory}</span>
-            <span className="text-neutral-600">· 난이도 {item.difficulty}</span>
-          </div>
-          <p className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-neutral-100">
-            {item.questionDescription}
-          </p>
-          <dl className="mt-3 space-y-1.5 text-[11px]">
-            <div>
-              <dt className="text-neutral-500">선택한 보기</dt>
-              <dd className="text-neutral-200">
-                {formatChoiceLine(item.choices, item.selectedAnswer)}
-              </dd>
+    <ul className="flex flex-col gap-4">
+      {items.map((item) => {
+        const correctChoiceIndex = item.choices.indexOf(item.correctAnswer);
+        const selectedChoiceIndex =
+          item.selectedAnswer !== null
+            ? item.choices.indexOf(item.selectedAnswer)
+            : -1;
+
+        return (
+          <li
+            key={item.questionId}
+            id={itemIdPrefix ? `${itemIdPrefix}-${item.questionId}` : undefined}
+            className="rounded-lg border border-border-default bg-surface-2 p-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex-1">
+                <p className="text-sm font-semibold text-fg">
+                  {item.questionNumber}번.{" "}
+                  <span className="font-normal">{item.questionDescription}</span>
+                </p>
+                <p className="mt-1 text-xs text-fg-subtle">
+                  카테고리: {item.questionCategory} · 난이도: {item.difficulty}
+                </p>
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                  item.isCorrect
+                    ? "bg-success-soft text-success"
+                    : "bg-danger-soft text-danger"
+                }`}
+              >
+                {item.isCorrect ? "정답" : "오답"}
+              </span>
             </div>
-            <div>
-              <dt className="text-neutral-500">정답</dt>
-              <dd className="font-medium text-emerald-300">
-                {formatChoiceLine(item.choices, item.correctAnswer)}
-              </dd>
-            </div>
-          </dl>
-        </li>
-      ))}
+
+            <ul className="mt-3 flex flex-col gap-1.5">
+              {item.choices.map((choice, idx) => {
+                const isCorrectChoice = idx === correctChoiceIndex;
+                const isSelectedChoice = idx === selectedChoiceIndex;
+                const isWrongSelection = isSelectedChoice && !item.isCorrect;
+
+                return (
+                  <li
+                    key={`${item.questionId}-choice-${idx}`}
+                    className={`rounded-lg border px-3 py-2 text-sm ${
+                      isCorrectChoice
+                        ? "border-success/50 bg-success-soft text-success font-medium"
+                        : isWrongSelection
+                          ? "border-danger/50 bg-danger-soft text-danger"
+                          : "border-border-default bg-surface text-fg-muted"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs ${
+                        isCorrectChoice
+                          ? "border-success bg-success text-white"
+                          : isWrongSelection
+                            ? "border-danger bg-danger text-white"
+                            : "border-border-strong text-fg-subtle"
+                      }`}>
+                        {idx + 1}
+                      </span>
+                      <span>{choice}</span>
+                      {isCorrectChoice && (
+                        <span className="ml-auto text-xs">✓ 정답</span>
+                      )}
+                      {isWrongSelection && (
+                        <span className="ml-auto text-xs">✗ 선택</span>
+                      )}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+
+            {item.selectedAnswer === null && (
+              <p className="mt-2 text-xs text-warning">미응답 (오답 처리)</p>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

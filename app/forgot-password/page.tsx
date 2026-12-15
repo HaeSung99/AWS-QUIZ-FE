@@ -13,6 +13,7 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [newPassword, setNewPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
   const [verified, setVerified] = useState(false);
   const [sendCooldownLeft, setSendCooldownLeft] = useState(0);
@@ -121,21 +122,22 @@ export default function ForgotPasswordPage() {
   };
 
   return (
-    <main className="flex flex-1 items-center justify-center px-4 py-10 text-neutral-100">
-      <div className="w-full max-w-lg rounded-2xl border border-neutral-800 bg-neutral-950/80 p-6">
-        <h1 className="text-xl font-semibold">비밀번호 찾기</h1>
-        <p className="mt-2 text-sm text-neutral-400">
+    <main className="flex flex-1 items-center justify-center bg-canvas px-4 py-10 text-fg">
+      <div className="w-full max-w-lg rounded-2xl border border-border-default bg-surface p-6 shadow-card">
+        <h1 className="text-xl font-semibold text-fg">비밀번호 찾기</h1>
+        <p className="mt-2 text-sm text-fg-muted">
           가입한 이메일로 인증 후 새 비밀번호를 설정합니다.
         </p>
 
         <div className="mt-6 flex flex-col gap-4">
           <label className="flex flex-col gap-1 text-sm">
-            <span className="text-neutral-300">이메일</span>
+            <span className="text-fg-muted">이메일</span>
             <input
               type="email"
+              autoComplete="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="rounded-md border border-neutral-700 bg-black px-3 py-2"
+              className="rounded-lg border border-border-strong bg-input px-3 py-2 text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/40"
               required
             />
           </label>
@@ -144,7 +146,7 @@ export default function ForgotPasswordPage() {
             type="button"
             onClick={() => void handleSendCode()}
             disabled={sending || sendCooldownLeft > 0}
-            className="rounded-md border border-neutral-500 px-3 py-2 text-sm disabled:opacity-50"
+            className="rounded-lg border border-border-strong bg-surface px-3 py-2 text-sm transition hover:bg-surface-hover disabled:opacity-50"
           >
             {sendCooldownLeft > 0
               ? `재발송 (${sendCooldownLeft}초)`
@@ -156,19 +158,20 @@ export default function ForgotPasswordPage() {
           {codeSent ? (
             <>
               <label className="flex flex-col gap-1 text-sm">
-                <span className="text-neutral-300">인증코드</span>
+                <span className="text-fg-muted">인증코드</span>
                 <input
                   type="text"
+                  autoComplete="one-time-code"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
-                  className="rounded-md border border-neutral-700 bg-black px-3 py-2"
+                  className="rounded-lg border border-border-strong bg-input px-3 py-2 text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/40"
                 />
               </label>
               <button
                 type="button"
                 onClick={() => void handleVerifyCode()}
                 disabled={verifying}
-                className="rounded-md border border-neutral-500 px-3 py-2 text-sm disabled:opacity-50"
+                className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-fg transition hover:bg-primary-hover disabled:opacity-50"
               >
                 {verifying ? "확인 중..." : "인증코드 확인"}
               </button>
@@ -178,30 +181,51 @@ export default function ForgotPasswordPage() {
           {verified ? (
             <form onSubmit={handleResetPassword} className="flex flex-col gap-4">
               <label className="flex flex-col gap-1 text-sm">
-                <span className="text-neutral-300">새 비밀번호</span>
-                <input
-                  type="password"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="rounded-md border border-neutral-700 bg-black px-3 py-2"
-                  required
-                  minLength={8}
-                />
+                <span className="text-fg-muted">새 비밀번호</span>
+                <div className="relative">
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full rounded-lg border border-border-strong bg-input px-3 py-2 pr-10 text-fg outline-none focus:border-primary focus:ring-2 focus:ring-primary/40"
+                    required
+                    minLength={8}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-fg-muted hover:text-fg"
+                    aria-label={showPassword ? "비밀번호 숨기기" : "비밀번호 표시"}
+                  >
+                    {showPassword ? (
+                      <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path fillRule="evenodd" d="M3.28 2.22a.75.75 0 00-1.06 1.06l14.5 14.5a.75.75 0 101.06-1.06l-1.745-1.745a10.029 10.029 0 003.3-4.38 1.651 1.651 0 000-1.185A10.004 10.004 0 009.999 3a9.956 9.956 0 00-4.744 1.194L3.28 2.22zM7.752 6.69l1.092 1.092a2.5 2.5 0 013.374 3.373l1.091 1.092a4 4 0 00-5.557-5.557z" clipRule="evenodd" />
+                        <path d="M10.748 13.93l2.523 2.523a9.987 9.987 0 01-3.27.547c-4.258 0-7.894-2.66-9.337-6.41a1.651 1.651 0 010-1.186A10.007 10.007 0 012.839 6.02L6.07 9.252a4 4 0 004.678 4.678z" />
+                      </svg>
+                    ) : (
+                      <svg className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+                        <path d="M10 12.5a2.5 2.5 0 100-5 2.5 2.5 0 000 5z" />
+                        <path fillRule="evenodd" d="M.664 10.59a1.651 1.651 0 010-1.186A10.004 10.004 0 0110 3c4.257 0 7.893 2.66 9.336 6.41.147.381.146.804 0 1.186A10.004 10.004 0 0110 17c-4.257 0-7.893-2.66-9.336-6.41zM14 10a4 4 0 11-8 0 4 4 0 018 0z" clipRule="evenodd" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
               </label>
               <button
                 type="submit"
                 disabled={resetting}
-                className="rounded-md border border-sky-500 bg-sky-950/40 px-3 py-2 text-sm disabled:opacity-50"
+                className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-fg transition hover:bg-primary-hover disabled:opacity-50"
               >
                 {resetting ? "변경 중..." : "비밀번호 재설정"}
               </button>
             </form>
           ) : null}
 
-          {message ? <p className="text-sm text-emerald-300">{message}</p> : null}
-          {error ? <p className="text-sm text-rose-300">{error}</p> : null}
+          {message ? <p className="text-sm text-success">{message}</p> : null}
+          {error ? <p className="text-sm text-danger">{error}</p> : null}
 
-          <Link href="/login" className="text-sm text-sky-400 hover:underline">
+          <Link href="/login" className="text-sm text-primary-text hover:underline">
             로그인으로 돌아가기
           </Link>
         </div>

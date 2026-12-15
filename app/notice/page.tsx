@@ -16,19 +16,19 @@ export default async function NoticePage() {
   const items = apiBaseUrl ? await fetchNoticesForServer(apiBaseUrl) : [];
 
   return (
-    <main className="flex flex-1 flex-col bg-black px-4 py-8 text-neutral-100">
+    <main className="flex flex-1 flex-col bg-canvas px-4 py-8 text-fg">
       <div className="mx-auto w-full max-w-2xl">
         <div className="mb-6 flex items-center justify-between gap-4">
-          <h1 className="text-lg font-semibold text-neutral-100">공지사항</h1>
+          <h1 className="text-lg font-semibold text-fg">공지사항</h1>
           <Link
             href="/"
-            className="shrink-0 text-sm text-sky-400 underline-offset-2 hover:underline"
+            className="shrink-0 text-sm text-primary-text underline-offset-2 hover:underline"
           >
             ← 메인으로
           </Link>
         </div>
         {items.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-neutral-700 px-4 py-8 text-center text-sm text-neutral-500">
+          <div className="rounded-lg border border-dashed border-border-strong px-4 py-8 text-center text-sm text-fg-subtle">
             등록된 공지가 없습니다.
           </div>
         ) : (
@@ -36,15 +36,15 @@ export default async function NoticePage() {
             {items.map((item) => (
               <li
                 key={item.id}
-                className="rounded-lg border border-neutral-700/80 bg-neutral-900/60 px-4 py-3"
+                className="rounded-lg border border-border-default bg-surface px-4 py-3 shadow-card"
               >
-                <p className="text-sm font-medium text-neutral-100">
+                <p className="text-sm font-medium text-fg">
                   {item.pinned ? (
-                    <span className="mr-1.5 text-amber-500/90">[필독]</span>
+                    <span className="mr-1.5 text-warning">[필독]</span>
                   ) : null}
                   {item.title}
                 </p>
-                <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-neutral-400">
+                <p className="mt-2 whitespace-pre-line break-words text-sm leading-relaxed text-fg-muted">
                   {item.body}
                 </p>
               </li>
