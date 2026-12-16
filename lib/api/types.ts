@@ -72,6 +72,7 @@ export type ReviewItem = {
   selectedAnswer: string | null;
   correctAnswer: string;
   isCorrect: boolean;
+  explanation?: string;
 };
 
 export type ReviewSession = {
@@ -88,12 +89,12 @@ export type WorkbookReview = {
   sessions: ReviewSession[];
 };
 
+/** 풀이 중 문항. 정답과 해설은 채점 응답에서만 옵니다. */
 export type QuizQuestion = {
   id: string;
   questionNumber: number;
   questionDescription: string;
   choices: string[];
-  answer: string;
   hint?: string;
   difficulty?: string;
   questionCategory?: string;
@@ -102,18 +103,35 @@ export type QuizQuestion = {
   recommendReason?: string;
 };
 
-export type QuestionAttemptPayload = {
+export type QuizMode = "workbook" | "category" | "recommended" | "daily";
+
+export type QuizAnswerInput = {
   questionId: string;
-  questionCategory: string;
-  difficulty: string;
-  certificationType: string | null;
-  selectedAnswer: string | null;
+  selected: string | null;
+};
+
+export type QuizGradeResult = {
+  questionId: string;
+  selected: string | null;
   correctAnswer: string;
   isCorrect: boolean;
+  explanation: string;
+};
+
+export type QuizGradeResponse = {
+  total: number;
+  correctCount: number;
+  results: QuizGradeResult[];
+  submissionId?: string | null;
+  /** 관리자 제출은 채점만 하고 통계에 넣지 않는다. */
+  statsExcluded?: boolean;
 };
 
 export type AdminQuestionItem = {
+  /** 문항 Mongo `_id`. 수정·삭제와 채점 questionId는 이 값이다. */
   id: string;
+  /** 문제집 id. 문항 id가 아니다. */
+  questionId?: string;
   questionNumber: number;
   questionDescription: string;
   choices: string[];

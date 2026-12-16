@@ -3,29 +3,26 @@
 import {
   authApi,
   isApiConfigured,
-  isUnauthorizedError,
   publicApi,
   userApi,
   type Notice,
   type WeakCategory,
   type Workbook,
-  type AuthUser,
+  type WorkbookAccuracy,
 } from "@/lib/api";
-import Link from "next/link";
-import {
-  AUTH_STORAGE_CHANGED_EVENT,
-  clearClientAuthStorage,
-} from "@/lib/auth-client";
+import { normalizeCertificationCode } from "@/lib/certifications";
+import { updateStoredUser } from "@/lib/auth-client";
+import { useAuthSnapshot } from "@/lib/use-auth";
 import { formatDateTimeSeoul } from "@/lib/date-kst";
 import {
   SITE_HOME_CONTENT_NOTICE,
   SITE_HOME_HERO_LEDE,
   SITE_SCREEN_READER_SEO_NARRATION,
 } from "@/lib/seo";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-const ACCESS_TOKEN_KEY = process.env.NEXT_PUBLIC_AUTH_TOKEN_KEY;
-const AUTH_USER_KEY = process.env.NEXT_PUBLIC_AUTH_USER_KEY;
 const NOTICE_HOME_MAX = 4;
 const WORKBOOK_PAGE_SIZE = 10;
 const OPEN_CHAT_URL = "https://open.kakao.com/o/spyj5doi";
@@ -33,16 +30,8 @@ const CONTACT_EMAIL = "inseok1999@gmail.com";
 const SITE_CERT_GUIDE = {
   title: "AWS 자격증 가이드",
   groups: [
-    {
-      cert: "SAA-C03",
-      note: "참고용 가이드",
-      href: "/guide/saa-c03",
-    },
-    {
-      cert: "CLF-C02",
-      note: "준비중입니다.",
-      href: "/guide/clf-c02",
-    },
+    { cert: "SAA-C03", note: "참고용 가이드", href: "/guide/saa-c03" },
+    { cert: "CLF-C02", note: "준비중입니다.", href: "/guide/clf-c02" },
   ],
   officialDocs: {
     label: "AWS 공식 문서",
@@ -50,41 +39,39 @@ const SITE_CERT_GUIDE = {
   },
 };
 
-type NoticeItem = Notice;
-type WorkbookItem = Workbook;
-type WeakCategoryItem = WeakCategory;
-type StoredUser = AuthUser;
-
-function clearAuthIfUnauthorized(err: unknown) {
-  if (isUnauthorizedError(err)) {
-    clearClientAuthStorage();
-  }
-}
-
-const workbookLatestTime = (w: WorkbookItem) => {
-  const u = w.updatedAt ? new Date(w.updatedAt).getTime() : NaN;
-  const c = w.createdAt ? new Date(w.createdAt).getTime() : NaN;
-  if (!Number.isNaN(u)) return u;
-  if (!Number.isNaN(c)) return c;
+const workbookLatestTime = (workbook: Workbook) => {
+  const updated = workbook.updatedAt ? new Date(workbook.updatedAt).getTime() : NaN;
+  const created = workbook.createdAt ? new Date(workbook.createdAt).getTime() : NaN;
+  if (!Number.isNaN(updated)) return updated;
+  if (!Number.isNaN(created)) return created;
   return 0;
 };
 
-export default function HomeClient() {
+export default function HomeClient({
+  initialNotices,
+  initialWorkbooks,
+  initialAccuracy,
+}: {
+  initialNotices: Notice[];
+  initialWorkbooks: Workbook[];
+  initialAccuracy: WorkbookAccuracy[];
+}) {
+  const router = useRouter();
+  const { isLoggedIn } = useAuthSnapshot();
   const [search, setSearch] = useState("");
   const [workbookPage, setWorkbookPage] = useState(1);
-  const [noticeItems, setNoticeItems] = useState<NoticeItem[]>([]);
-  const [workbookItems, setWorkbookItems] = useState<WorkbookItem[]>([]);
-  const [workbookAccuracyMap, setWorkbookAccuracyMap] = useState<
+  const [noticeItems] = useState(initialNotices);
+  const [workbookItems] = useState(initialWorkbooks);
+  const [workbookAccuracyMap] = useState<Record<string, number>>(() => {
+    const map: Record<string, number> = {};
+    for (const row of initialAccuracy) map[row.workbookId] = row.accuracy;
+    return map;
+  });
+  const [personalWorkbookAccuracyMap, setPersonalWorkbookAccuracyMap] = useState<
     Record<string, number>
   >({});
-  const [personalWorkbookAccuracyMap, setPersonalWorkbookAccuracyMap] =
-    useState<Record<string, number>>({});
-  const [myWeakCategories, setMyWeakCategories] = useState<WeakCategoryItem[]>(
-    [],
-  );
-  const [globalWeakCategories, setGlobalWeakCategories] = useState<
-    WeakCategoryItem[]
-  >([]);
+  const [myWeakCategories, setMyWeakCategories] = useState<WeakCategory[]>([]);
+  const [globalWeakCategories, setGlobalWeakCategories] = useState<WeakCategory[]>([]);
   const [weakCategoriesLoading, setWeakCategoriesLoading] = useState(false);
   const [weaknessComment, setWeaknessComment] = useState("");
   const [weaknessCommentLoading, setWeaknessCommentLoading] = useState(false);
@@ -95,294 +82,131 @@ export default function HomeClient() {
     ready: boolean;
   } | null>(null);
   const [solvedWorkbookIds, setSolvedWorkbookIds] = useState<string[]>([]);
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [targetCertificationType, setTargetCertificationType] = useState<string | null>(null);
   const [showDailyCertModal, setShowDailyCertModal] = useState(false);
   const [copyMessage, setCopyMessage] = useState("");
   const sentVisitEventsRef = useRef<Set<string>>(new Set());
 
-  useEffect(() => {
-    if (typeof window === "undefined" || !ACCESS_TOKEN_KEY) return;
-
-    const syncLoginFromStorage = () => {
-      const token = localStorage.getItem(ACCESS_TOKEN_KEY);
-      const loggedIn = Boolean(token);
-      setIsLoggedIn(loggedIn);
-      if (!loggedIn) {
-        setSolvedWorkbookIds([]);
-        setTargetCertificationType(null);
-        setMyWeakCategories([]);
-        setGlobalWeakCategories([]);
-        setWeaknessComment("");
-        setWeaknessProgress(null);
-        setPersonalWorkbookAccuracyMap({});
-      }
-    };
-
-    window.addEventListener(AUTH_STORAGE_CHANGED_EVENT, syncLoginFromStorage);
-    return () =>
-      window.removeEventListener(
-        AUTH_STORAGE_CHANGED_EVENT,
-        syncLoginFromStorage,
-      );
+  const clearPersonal = useCallback(() => {
+    setSolvedWorkbookIds([]);
+    setTargetCertificationType(null);
+    setMyWeakCategories([]);
+    setGlobalWeakCategories([]);
+    setWeaknessComment("");
+    setWeaknessProgress(null);
+    setPersonalWorkbookAccuracyMap({});
   }, []);
 
-  const fetchPersonalWorkbookAccuracy = useCallback(() => {
-    if (
-      !isApiConfigured() ||
-      !ACCESS_TOKEN_KEY ||
-      typeof window === "undefined"
-    ) {
+  useEffect(() => {
+    if (!isLoggedIn || !isApiConfigured()) {
+      clearPersonal();
       return;
     }
-    const token = localStorage.getItem(ACCESS_TOKEN_KEY);
-    if (!token) {
-      setPersonalWorkbookAccuracyMap({});
-      return;
-    }
+    let cancelled = false;
+    setWeakCategoriesLoading(true);
+    setWeaknessCommentLoading(true);
     void (async () => {
       try {
-        const data = await userApi.getLearningStats();
-        const m: Record<string, number> = {};
-        for (const row of Array.isArray(data.workbooks) ? data.workbooks : []) {
-          m[row.workbookId] = row.accuracy;
+        const [me, personal, globalCategories, comment, stats] = await Promise.all([
+          authApi.me(),
+          userApi.getWeakCategories(),
+          userApi.getGlobalWeakCategories(),
+          userApi.getWeaknessComment(),
+          userApi.getLearningStats(),
+        ]);
+        if (cancelled) return;
+        const solved = Array.isArray(me.user?.solvedWorkbookIds) ? me.user.solvedWorkbookIds : [];
+        const cert = normalizeCertificationCode(me.user?.targetCertificationType);
+        updateStoredUser({ ...me.user, solvedWorkbookIds: solved, targetCertificationType: cert });
+        setSolvedWorkbookIds(solved);
+        setTargetCertificationType(cert);
+        setMyWeakCategories(Array.isArray(personal) ? personal : []);
+        setGlobalWeakCategories(Array.isArray(globalCategories) ? globalCategories : []);
+        setWeaknessComment(comment.comment);
+        setWeaknessProgress({
+          attemptCount: comment.attemptCount,
+          requiredAttemptCount: comment.requiredAttemptCount,
+          remainingAttemptCount: comment.remainingAttemptCount,
+          ready: comment.ready,
+        });
+        const accuracy: Record<string, number> = {};
+        for (const row of Array.isArray(stats.workbooks) ? stats.workbooks : []) {
+          accuracy[row.workbookId] = row.accuracy;
         }
-        setPersonalWorkbookAccuracyMap(m);
-      } catch (err) {
-        clearAuthIfUnauthorized(err);
-        setPersonalWorkbookAccuracyMap({});
+        setPersonalWorkbookAccuracyMap(accuracy);
+      } catch {
+        if (!cancelled) clearPersonal();
+      } finally {
+        if (!cancelled) {
+          setWeakCategoriesLoading(false);
+          setWeaknessCommentLoading(false);
+        }
       }
     })();
-  }, []);
-
-  useEffect(() => {
-    fetchPersonalWorkbookAccuracy();
-    window.addEventListener(AUTH_STORAGE_CHANGED_EVENT, fetchPersonalWorkbookAccuracy);
     return () => {
-      window.removeEventListener(
-        AUTH_STORAGE_CHANGED_EVENT,
-        fetchPersonalWorkbookAccuracy,
-      );
+      cancelled = true;
     };
-  }, [fetchPersonalWorkbookAccuracy]);
+  }, [isLoggedIn, clearPersonal]);
 
   const getClientKey = useCallback(() => {
-    if (typeof window === "undefined") return "";
     const saved = localStorage.getItem("aws_quiz_visit_key");
     const clientKey =
       saved ||
       (typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
         : `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
-    if (!saved) {
-      localStorage.setItem("aws_quiz_visit_key", clientKey);
-    }
+    if (!saved) localStorage.setItem("aws_quiz_visit_key", clientKey);
     return clientKey;
   }, []);
 
   const trackVisitEvent = useCallback(
     (eventType: string) => {
-      if (!isApiConfigured() || typeof window === "undefined") return;
+      if (!isApiConfigured()) return;
       if (sentVisitEventsRef.current.has(eventType)) return;
       sentVisitEventsRef.current.add(eventType);
-      const clientKey = getClientKey();
-      const isLoggedInNow = ACCESS_TOKEN_KEY
-        ? Boolean(localStorage.getItem(ACCESS_TOKEN_KEY))
-        : false;
-      void publicApi.trackVisit({
-          clientKey,
+      void publicApi
+        .trackVisit({
+          clientKey: getClientKey(),
           eventType,
-          isLoggedIn: isLoggedInNow,
+          isLoggedIn,
         })
         .catch(() => undefined);
     },
-    [getClientKey],
+    [getClientKey, isLoggedIn],
   );
 
   useEffect(() => {
-    if (!isApiConfigured()) return;
-    void (async () => {
-      try {
-        const data = await publicApi.getNotices();
-        setNoticeItems(Array.isArray(data) ? data : []);
-      } catch {
-        setNoticeItems([]);
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (!isApiConfigured() || !ACCESS_TOKEN_KEY || typeof window === "undefined")
-      return;
-    const token = localStorage.getItem(ACCESS_TOKEN_KEY);
-    if (!token) return;
-
-    void (async () => {
-      setWeakCategoriesLoading(true);
-      try {
-        const [personal, global] = await Promise.all([
-          userApi.getWeakCategories(),
-          userApi.getGlobalWeakCategories(),
-        ]);
-        setMyWeakCategories(Array.isArray(personal) ? personal : []);
-        setGlobalWeakCategories(Array.isArray(global) ? global : []);
-      } catch (err) {
-        clearAuthIfUnauthorized(err);
-        setMyWeakCategories([]);
-        setGlobalWeakCategories([]);
-      } finally {
-        setWeakCategoriesLoading(false);
-      }
-    })();
-
-    void (async () => {
-      setWeaknessCommentLoading(true);
-      try {
-        const data = await userApi.getWeaknessComment();
-        setWeaknessComment(data.comment);
-        setWeaknessProgress({
-          attemptCount: data.attemptCount,
-          requiredAttemptCount: data.requiredAttemptCount,
-          remainingAttemptCount: data.remainingAttemptCount,
-          ready: data.ready,
-        });
-      } catch (err) {
-        clearAuthIfUnauthorized(err);
-        setWeaknessComment("");
-        setWeaknessProgress(null);
-      } finally {
-        setWeaknessCommentLoading(false);
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (!isApiConfigured()) return;
-    void (async () => {
-      try {
-        const data = await publicApi.getWorkbooks();
-        setWorkbookItems(Array.isArray(data) ? data : []);
-      } catch {
-        setWorkbookItems([]);
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
-    if (!isApiConfigured()) return;
-    void (async () => {
-      try {
-        const data = await publicApi.getWorkbookAccuracy();
-        if (!Array.isArray(data)) {
-          setWorkbookAccuracyMap({});
-          return;
-        }
-        const map: Record<string, number> = {};
-        for (const row of data) {
-          map[row.workbookId] = row.accuracy;
-        }
-        setWorkbookAccuracyMap(map);
-      } catch {
-        setWorkbookAccuracyMap({});
-      }
-    })();
-  }, []);
-
-  useEffect(() => {
     trackVisitEvent("page_view");
-
-    const dwellTimer = window.setTimeout(() => {
-      trackVisitEvent("dwell_5s");
-    }, 5_000);
-
+    const dwellTimer = window.setTimeout(() => trackVisitEvent("dwell_5s"), 5_000);
     const onScroll = () => {
       trackVisitEvent("scroll");
       window.removeEventListener("scroll", onScroll);
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-
     return () => {
       window.clearTimeout(dwellTimer);
       window.removeEventListener("scroll", onScroll);
     };
   }, [trackVisitEvent]);
 
-  useEffect(() => {
-    if (
-      !isApiConfigured() ||
-      !ACCESS_TOKEN_KEY ||
-      !AUTH_USER_KEY ||
-      typeof window === "undefined"
-    ) {
-      return;
-    }
-
-    const token = localStorage.getItem(ACCESS_TOKEN_KEY);
-    const rawUser = localStorage.getItem(AUTH_USER_KEY);
-    if (!token || !rawUser) return;
-
-    void (async () => {
-      try {
-        const parsed = JSON.parse(rawUser) as StoredUser;
-        if (Array.isArray(parsed.solvedWorkbookIds)) {
-          setSolvedWorkbookIds(parsed.solvedWorkbookIds);
-        }
-        setTargetCertificationType(parsed.targetCertificationType ?? null);
-      } catch {
-        setSolvedWorkbookIds([]);
-        setTargetCertificationType(null);
-      }
-
-      try {
-        const { user } = await authApi.me();
-        const solved = Array.isArray(user?.solvedWorkbookIds)
-          ? user.solvedWorkbookIds
-          : [];
-        setSolvedWorkbookIds(solved);
-        setTargetCertificationType(user?.targetCertificationType ?? null);
-        setIsLoggedIn(true);
-
-        if (user) {
-          localStorage.setItem(
-            AUTH_USER_KEY,
-            JSON.stringify({ ...user, solvedWorkbookIds: solved }),
-          );
-        }
-      } catch (err) {
-        clearAuthIfUnauthorized(err);
-        setIsLoggedIn(false);
-        setSolvedWorkbookIds([]);
-        setTargetCertificationType(null);
-      }
-    })();
-  }, []);
-
   const noticePreview = noticeItems.slice(0, NOTICE_HOME_MAX);
   const filteredWorkbooks = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return workbookItems;
-    return workbookItems.filter((w) => w.title.toLowerCase().includes(q));
+    return workbookItems.filter((workbook) => workbook.title.toLowerCase().includes(q));
   }, [search, workbookItems]);
 
   const sortedFilteredWorkbooks = useMemo(
-    () =>
-      [...filteredWorkbooks].sort(
-        (a, b) => workbookLatestTime(b) - workbookLatestTime(a),
-      ),
+    () => [...filteredWorkbooks].sort((a, b) => workbookLatestTime(b) - workbookLatestTime(a)),
     [filteredWorkbooks],
   );
-
   const workbookTotalPages = useMemo(
-    () =>
-      Math.max(
-        1,
-        Math.ceil(sortedFilteredWorkbooks.length / WORKBOOK_PAGE_SIZE),
-      ),
+    () => Math.max(1, Math.ceil(sortedFilteredWorkbooks.length / WORKBOOK_PAGE_SIZE)),
     [sortedFilteredWorkbooks.length],
   );
 
   useEffect(() => {
-    setWorkbookPage((p) => Math.min(Math.max(1, p), workbookTotalPages));
+    setWorkbookPage((page) => Math.min(Math.max(1, page), workbookTotalPages));
   }, [workbookTotalPages]);
 
   const displayedWorkbooks = useMemo(() => {
@@ -397,6 +221,7 @@ export default function HomeClient() {
     const to = Math.min(workbookPage * WORKBOOK_PAGE_SIZE, total);
     return `${from}–${to} / 전체 ${total}개`;
   }, [sortedFilteredWorkbooks.length, workbookPage]);
+
   const topWeakCategory = myWeakCategories[0] ?? null;
   const learningSummaryCards = [
     {
@@ -421,9 +246,7 @@ export default function HomeClient() {
     },
     {
       label: "이용자님의 주요 약점",
-      value: isLoggedIn
-        ? (topWeakCategory?.category ?? "데이터 대기")
-        : "로그인 필요",
+      value: isLoggedIn ? (topWeakCategory?.category ?? "데이터 대기") : "로그인 필요",
       helper: !isLoggedIn
         ? "로그인하면 개인 약점이 표시됩니다"
         : topWeakCategory
@@ -446,19 +269,19 @@ export default function HomeClient() {
 
   const handleDailyQuestionClick = () => {
     if (!isLoggedIn) {
-      window.location.href = "/login";
+      router.push("/login?returnTo=%2F");
       return;
     }
     if (!targetCertificationType) {
       setShowDailyCertModal(true);
       return;
     }
-    window.location.href = "/Quiz?daily=true";
+    router.push("/Quiz?daily=true");
   };
 
   const renderWeakCategoryList = (
     title: string,
-    items: WeakCategoryItem[],
+    items: WeakCategory[],
     emptyText: string,
     isLoading: boolean,
   ) => (
@@ -467,32 +290,6 @@ export default function HomeClient() {
         <h2 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
           {title}
         </h2>
-        {showDailyCertModal ? (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4">
-            <div className="w-full max-w-md rounded-2xl border border-border-default bg-surface p-6 shadow-elevated">
-              <h2 className="text-lg font-semibold text-fg">목표 자격증을 먼저 선택해주세요</h2>
-              <p className="mt-3 text-sm leading-6 text-fg-muted">
-                오늘의 문제는 준비 중인 자격증을 기준으로 제공됩니다. 마이페이지에서 목표
-                자격증을 선택한 뒤 다시 시도해주세요.
-              </p>
-              <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
-                <Link
-                  href="/mypage"
-                  className="inline-flex justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg transition hover:bg-primary-hover"
-                >
-                  마이페이지로 이동
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setShowDailyCertModal(false)}
-                  className="inline-flex justify-center rounded-lg border border-border-strong px-4 py-2 text-sm text-fg-muted transition hover:bg-surface-hover"
-                >
-                  닫기
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : null}
       </div>
       <ul className="mt-3 flex flex-col gap-2">
         {isLoading ? (
@@ -524,11 +321,7 @@ export default function HomeClient() {
                   </p>
                 </div>
                 <Link
-                  href={
-                    isLoggedIn
-                      ? `/Quiz?category=${encodeURIComponent(item.category)}`
-                      : "/login"
-                  }
+                  href={`/Quiz?category=${encodeURIComponent(item.category)}`}
                   className="inline-flex shrink-0 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-fg transition hover:bg-primary-hover"
                 >
                   이 유형 풀기
@@ -944,11 +737,7 @@ export default function HomeClient() {
                               </div>
                             </div>
                             <Link
-                              href={
-                                isLoggedIn
-                                  ? `/Quiz?workbookId=${workbook.id}`
-                                  : "/login"
-                              }
+                              href={`/Quiz?workbookId=${workbook.id}`}
                               className="inline-flex shrink-0 items-center justify-center rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-fg transition hover:bg-primary-hover"
                             >
                               문제 풀기
@@ -1050,6 +839,32 @@ export default function HomeClient() {
           </div>
         </footer>
       </div>
+      {showDailyCertModal ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4">
+          <div className="w-full max-w-md rounded-2xl border border-border-default bg-surface p-6 shadow-elevated">
+            <h2 className="text-lg font-semibold text-fg">목표 자격증을 먼저 선택해주세요</h2>
+            <p className="mt-3 text-sm leading-6 text-fg-muted">
+              오늘의 문제는 준비 중인 자격증을 기준으로 제공됩니다. 마이페이지에서 목표
+              자격증을 선택한 뒤 다시 시도해주세요.
+            </p>
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+              <Link
+                href="/mypage"
+                className="inline-flex justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg transition hover:bg-primary-hover"
+              >
+                마이페이지로 이동
+              </Link>
+              <button
+                type="button"
+                onClick={() => setShowDailyCertModal(false)}
+                className="inline-flex justify-center rounded-lg border border-border-strong px-4 py-2 text-sm text-fg-muted transition hover:bg-surface-hover"
+              >
+                닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

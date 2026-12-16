@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import HomeClient from "./home-client";
 import {
+  fetchNoticesForServer,
+  fetchWorkbookAccuracyForServer,
+  fetchWorkbooksForServer,
+} from "@/lib/api";
+import {
   SITE_DEFAULT_DESCRIPTION,
   SITE_DEFAULT_TITLE,
   SITE_KEYWORDS,
@@ -40,6 +45,19 @@ export const metadata: Metadata = {
   },
 };
 
-export default function HomePage() {
-  return <HomeClient />;
+export default async function HomePage() {
+  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+  const [notices, workbooks, accuracy] = await Promise.all([
+    fetchNoticesForServer(apiBaseUrl),
+    fetchWorkbooksForServer(apiBaseUrl),
+    fetchWorkbookAccuracyForServer(apiBaseUrl),
+  ]);
+
+  return (
+    <HomeClient
+      initialNotices={notices}
+      initialWorkbooks={workbooks}
+      initialAccuracy={accuracy}
+    />
+  );
 }
