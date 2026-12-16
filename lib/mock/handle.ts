@@ -25,7 +25,7 @@ type Item = {
   questionNumber: number;
   questionDescription: string;
   choices: string[];
-  answer: string;
+  answer: string | string[];
   hint: string;
   difficulty: string;
   questionCategory: string;
@@ -182,6 +182,21 @@ const items: Record<string, Item[]> = {
       "상",
       "데이터베이스",
     ),
+    q(
+      "q6",
+      6,
+      "사내 위키를 읽는 웹 서비스에 정적 파일과 비밀 설정이 함께 있습니다. 함께 고를 두 가지는?",
+      [
+        "이미지와 HTML은 S3와 CloudFront에 둔다",
+        "DB 비밀번호는 소스 저장소 README에 적는다",
+        "접속 비밀은 Secrets Manager에 두고 앱이 실행 중에 읽는다",
+        "모든 트래픽을 퍼블릭 서브넷의 단일 EC2로 받는다",
+      ],
+      [0, 2],
+      "공개 자산과 비밀의 보관 위치를 나누세요.",
+      "중",
+      "보안",
+    ),
   ],
   "wb-clf-1": [
     q(
@@ -203,21 +218,40 @@ function q(
   questionNumber: number,
   questionDescription: string,
   choices: string[],
-  answerIndex: number,
+  answerIndex: number | number[],
   hint: string,
   difficulty: string,
   questionCategory: string,
 ): Item {
+  const indexes = Array.isArray(answerIndex) ? answerIndex : [answerIndex];
+  const picked = indexes.map((index) => choices[index]).filter(Boolean);
   return {
     id,
     questionNumber,
     questionDescription,
     choices,
-    answer: choices[answerIndex] ?? choices[0],
+    answer: picked.length <= 1 ? (picked[0] ?? choices[0]) : picked,
     hint,
     difficulty,
     questionCategory,
   };
+}
+
+function answerSet(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map((item) => String(item).trim()).filter(Boolean);
+  if (value == null || value === "") return [];
+  return [String(value).trim()];
+}
+
+function sameSet(left: unknown, right: unknown) {
+  const a = [...new Set(answerSet(left))];
+  const b = [...new Set(answerSet(right))];
+  return a.length === b.length && a.every((item) => b.includes(item));
+}
+
+function storedAnswer(value: unknown): string | string[] {
+  const list = answerSet(value);
+  return list.length <= 1 ? (list[0] ?? "") : list;
 }
 
 function dailySeries(days: number, base: number) {
@@ -299,6 +333,19 @@ function toPublicQuiz(item: Item, workbookId: string, certificationType: string 
     difficulty: item.difficulty,
     questionCategory: item.questionCategory,
     certificationType,
+    answerCount: Array.isArray(item.answer) ? item.answer.length : 1,
+  };
+}
+
+function itemStats(item: Item) {
+  const low = item.id === "q2";
+  const high = item.id === "q5";
+  return {
+    attemptCount: 10,
+    correctCount: low ? 2 : high ? 10 : 7,
+    accuracy: low ? 20 : high ? 100 : 70,
+    topWrongChoice: item.choices[0] ?? null,
+    openReportCount: item.id === "q1" ? 1 : 0,
   };
 }
 
@@ -309,11 +356,12 @@ function toAdminItem(item: Item, workbookId: string) {
     questionNumber: item.questionNumber,
     questionDescription: item.questionDescription,
     choices: item.choices,
-    answer: item.answer,
     hint: item.hint,
     difficulty: item.difficulty,
     questionCategory: item.questionCategory,
     explanation: item.explanation ?? "",
+    answer: answerSet(item.answer),
+    stats: itemStats(item),
   };
 }
 
@@ -361,11 +409,11 @@ function gradeAnswers(raw: unknown) {
   const results = answers.map((entry) => {
     const row = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
     const questionId = String(row.questionId ?? "");
-    const selected =
-      row.selected == null || row.selected === "" ? null : String(row.selected);
+    const selectedList = answerSet(row.selected);
+    const selected = selectedList.length === 0 ? null : selectedList.length === 1 ? selectedList[0] : selectedList;
     const item = findItem(questionId);
-    const correctAnswer = item?.answer ?? "";
-    const isCorrect = selected !== null && selected === correctAnswer;
+    const correctAnswer = answerSet(item?.answer);
+    const isCorrect = selectedList.length > 0 && sameSet(selectedList, correctAnswer);
     return {
       questionId,
       selected,
@@ -405,7 +453,7 @@ export function createMockAdapter() {
     const method = (config.method ?? "get").toLowerCase();
     const path = pathOf(config.url);
     const body = readBody(config.data);
-    const result = route(method, path, body, queryOf(config.url));
+    const result = route(method, path, body, queryOf(config.url), authorizationOf(config));
     const response = {
       data: result.data,
       status: result.status,
@@ -426,12 +474,189 @@ export function createMockAdapter() {
   };
 }
 
+type MockExam = {
+  id: string;
+  certificationType: string;
+  status: "in_progress" | "submitted";
+  requestedCount: number;
+  questionCount: number;
+  durationMinutes: number;
+  startedAt: string;
+  deadlineAt: string;
+  submittedAt: string | null;
+  timedOut: boolean;
+  correctCount: number | null;
+  totalCount: number;
+  scaledScore: number | null;
+  questions: Item[];
+  workbookId: string;
+  results?: ReturnType<typeof gradeAnswers>["results"];
+};
+
+type MockReport = {
+  id: number;
+  userId: number;
+  questionId: string;
+  reportDate: string;
+  reason: string;
+  body: string;
+  selectedAnswer: string | string[] | null;
+  status: "open" | "fixed" | "dismissed";
+  kind: string;
+  adminMemo: string;
+  createdAt: string;
+};
+
+const exams: MockExam[] = [];
+const reports: MockReport[] = [];
+let reportSeq = 1;
+const reviewState = new Map<string, { intervalDays: number; nextReviewAt: number; graduated: boolean }>();
+reviewState.set("q1", { intervalDays: 1, nextReviewAt: Date.now() - 60_000, graduated: false });
+
+function startOfToday() {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  return date.getTime();
+}
+
+function endOfToday() {
+  return startOfToday() + 24 * 60 * 60 * 1000 - 1;
+}
+
+function rememberReviews(data: unknown) {
+  const results = (data as { results?: { questionId: string; isCorrect: boolean }[] }).results ?? [];
+  const steps = [1, 3, 7, 14, 30];
+  for (const result of results) {
+    const current = reviewState.get(result.questionId);
+    if (!result.isCorrect) {
+      reviewState.set(result.questionId, {
+        intervalDays: 1,
+        nextReviewAt: Date.now() + 24 * 60 * 60 * 1000,
+        graduated: false,
+      });
+      continue;
+    }
+    if (!current) continue;
+    const index = steps.indexOf(current.intervalDays);
+    const next = index >= 0 ? steps[index + 1] : 3;
+    if (!next) {
+      reviewState.set(result.questionId, { intervalDays: 30, nextReviewAt: 0, graduated: true });
+      continue;
+    }
+    reviewState.set(result.questionId, {
+      intervalDays: next,
+      nextReviewAt: Date.now() + next * 24 * 60 * 60 * 1000,
+      graduated: false,
+    });
+  }
+}
+
+function dueReviews() {
+  const rows = [];
+  for (const [id, state] of reviewState) {
+    if (state.graduated || state.nextReviewAt > endOfToday()) continue;
+    const found = findItemWithWorkbook(id);
+    if (!found) continue;
+    rows.push({ ...found, intervalDays: state.intervalDays, nextReviewAt: new Date(state.nextReviewAt).toISOString() });
+  }
+  return rows;
+}
+
+function graduatedCount() {
+  let count = 0;
+  for (const state of reviewState.values()) if (state.graduated) count += 1;
+  return count;
+}
+
+function findItemWithWorkbook(id: string) {
+  for (const [workbookId, list] of Object.entries(items)) {
+    const item = list.find((row) => row.id === id);
+    if (!item) continue;
+    const workbook = workbooks.find((row) => row.id === workbookId);
+    return { item, workbookId, certificationType: workbook?.certificationType ?? null };
+  }
+  return undefined;
+}
+
+function publishedItems(certificationType: string) {
+  const rows = [];
+  for (const workbook of workbooks) {
+    if (workbook.status !== "published") continue;
+    if (certificationType && workbook.certificationType !== certificationType) continue;
+    for (const item of items[workbook.id] ?? []) {
+      rows.push({ item, workbookId: workbook.id, certificationType: workbook.certificationType });
+    }
+  }
+  return rows;
+}
+
+function examView(exam: MockExam, includeQuestions: boolean) {
+  return {
+    id: exam.id,
+    certificationType: exam.certificationType,
+    status: exam.status,
+    requestedCount: exam.requestedCount,
+    questionCount: exam.questionCount,
+    durationMinutes: exam.durationMinutes,
+    startedAt: exam.startedAt,
+    deadlineAt: exam.deadlineAt,
+    submittedAt: exam.submittedAt,
+    timedOut: exam.timedOut,
+    correctCount: exam.correctCount,
+    totalCount: exam.totalCount,
+    scaledScore: exam.scaledScore,
+    scoringNote: exam.status === "submitted"
+      ? "1000점 환산은 정답 수 비율을 그대로 늘린 값이며, AWS 실제 시험의 채점 방식이나 합격 점수가 아닙니다."
+      : undefined,
+    domainScores: exam.results ? domainScores(exam, exam.results) : undefined,
+    results: exam.status === "submitted" ? exam.results : undefined,
+    questions: includeQuestions
+      ? exam.questions.map((item) => toPublicQuiz(item, exam.workbookId, exam.certificationType))
+      : undefined,
+  };
+}
+
+function domainScores(exam: MockExam, results: { questionId: string; isCorrect: boolean }[]) {
+  const buckets = new Map<string, { total: number; correctCount: number }>();
+  for (const item of exam.questions) {
+    const bucket = buckets.get(item.questionCategory) ?? { total: 0, correctCount: 0 };
+    bucket.total += 1;
+    if (results.find((row) => row.questionId === item.id)?.isCorrect) bucket.correctCount += 1;
+    buckets.set(item.questionCategory, bucket);
+  }
+  return [...buckets.entries()].map(([category, bucket]) => ({
+    category,
+    total: bucket.total,
+    correctCount: bucket.correctCount,
+    accuracy: Number(((bucket.correctCount / Math.max(1, bucket.total)) * 100).toFixed(1)),
+  }));
+}
+
+function authorizationOf(config: InternalAxiosRequestConfig): string {
+  const headers = config.headers;
+  if (!headers) return "";
+  if (typeof headers.get === "function") {
+    const value = headers.get("Authorization") ?? headers.get("authorization");
+    if (typeof value === "string") return value;
+  }
+  const raw = (headers as { Authorization?: unknown }).Authorization;
+  return typeof raw === "string" ? raw : "";
+}
+
+function hasAccessToken(authorization: string) {
+  return authorization.toLowerCase().startsWith("bearer ") && authorization.trim().length > "Bearer ".length;
+}
+
 function route(
   method: string,
   path: string,
   body: Record<string, unknown>,
   query: URLSearchParams,
+  authorization = "",
 ): { status: number; data: unknown } {
+  if ((path.startsWith("/auth/me") || path.startsWith("/admin")) && !hasAccessToken(authorization)) {
+    return { status: 401, data: { message: "Unauthorized", statusCode: 401 } };
+  }
   if (method === "get" && path === "/auth/me") {
     return { status: 200, data: { user } };
   }
@@ -545,6 +770,7 @@ function route(
         requiredAttemptCount: 10,
         remainingAttemptCount: 0,
         ready: true,
+        regenerationLimited: true,
       },
     };
   }
@@ -562,16 +788,17 @@ function route(
     };
   }
   if (method === "post" && path === "/auth/me/workbook-attempts") {
+    if (!hasAccessToken(authorization)) {
+      return { status: 401, data: { message: "Unauthorized", statusCode: 401 } };
+    }
     const graded = gradeRequest(body);
     if (graded.status !== 200) return graded;
+    if (user.role !== "admin") rememberReviews(graded.data);
     const data = graded.data as Record<string, unknown>;
     if (user.role === "admin") {
       return { status: 200, data: { ...data, submissionId: null, statsExcluded: true } };
     }
     return { status: 200, data: { ...data, submissionId: `sub-${Date.now()}` } };
-  }
-  if (method === "post" && path === "/public/quiz/grade") {
-    return gradeRequest(body);
   }
   if (method === "post" && path === "/public/track-visit") {
     return { status: 200, data: {} };
@@ -604,7 +831,7 @@ function route(
               difficulty: item.difficulty,
               questionCategory: item.questionCategory,
               selectedAnswer: index === 0 ? item.choices[0] : item.answer,
-              correctAnswer: item.answer,
+              correctAnswer: answerSet(item.answer),
               isCorrect: index !== 0,
               explanation: `${item.questionCategory} · ${item.hint}`,
             })),
@@ -621,8 +848,21 @@ function route(
     return { status: 200, data: { solvedWorkbookIds: user.solvedWorkbookIds } };
   }
 
+  if (method === "get" && path === "/public/question-categories") {
+    const names = new Set<string>();
+    for (const [workbookId, list] of Object.entries(items)) {
+      const workbook = workbooks.find((row) => row.id === workbookId);
+      if (workbook && workbook.status !== "published") continue;
+      for (const item of list) names.add(item.questionCategory);
+    }
+    return { status: 200, data: [...names] };
+  }
+
   const publicItems = path.match(/^\/public\/workbooks\/([^/]+)\/items$/);
   if (method === "get" && publicItems) {
+    if (!hasAccessToken(authorization)) {
+      return { status: 401, data: { message: "Unauthorized", statusCode: 401 } };
+    }
     const workbookId = publicItems[1];
     const wb = workbooks.find((w) => w.id === workbookId);
     return {
@@ -633,6 +873,9 @@ function route(
     };
   }
   if (method === "get" && path === "/public/questions/by-category") {
+    if (!hasAccessToken(authorization)) {
+      return { status: 401, data: { message: "Unauthorized", statusCode: 401 } };
+    }
     const category = query.get("category") ?? "";
     const found = Object.entries(items).flatMap(([workbookId, list]) => {
       const cert = workbooks.find((w) => w.id === workbookId)?.certificationType ?? null;
@@ -730,9 +973,19 @@ function route(
   const adminItems = path.match(/^\/admin\/questions\/([^/]+)\/items$/);
   if (adminItems && method === "get") {
     const workbookId = adminItems[1];
+    const accuracy = query.get("accuracy");
+    const minAttempts = Number(query.get("minAttempts") ?? 5);
+    let list = items[workbookId] ?? [];
+    if (accuracy === "low" || accuracy === "high") {
+      list = list.filter((item) => {
+        const stats = itemStats(item);
+        if (stats.attemptCount < minAttempts || stats.accuracy == null) return false;
+        return accuracy === "low" ? stats.accuracy <= 40 : stats.accuracy >= 90;
+      });
+    }
     return {
       status: 200,
-      data: (items[workbookId] ?? []).map((item) => toAdminItem(item, workbookId)),
+      data: list.map((item) => toAdminItem(item, workbookId)),
     };
   }
   if (adminItems && method === "post") {
@@ -751,7 +1004,7 @@ function route(
       questionNumber: nextNumber,
       questionDescription: String(body.questionDescription ?? ""),
       choices: Array.isArray(body.choices) ? (body.choices as string[]) : [],
-      answer: String(body.answer ?? ""),
+      answer: storedAnswer(body.answer),
       hint: String(body.hint ?? ""),
       difficulty: String(body.difficulty ?? ""),
       questionCategory: String(body.questionCategory ?? ""),
@@ -769,7 +1022,7 @@ function route(
             ...item,
             questionDescription: String(body.questionDescription ?? item.questionDescription),
             choices: Array.isArray(body.choices) ? (body.choices as string[]) : item.choices,
-            answer: String(body.answer ?? item.answer),
+            answer: body.answer == null ? item.answer : storedAnswer(body.answer),
             hint: String(body.hint ?? item.hint),
             difficulty: String(body.difficulty ?? item.difficulty),
             questionCategory: String(body.questionCategory ?? item.questionCategory),
@@ -816,6 +1069,161 @@ function route(
     workbooks = workbooks.filter((wb) => wb.id !== adminWb[1]);
     delete items[adminWb[1]];
     return { status: 200, data: {} };
+  }
+
+  if (method === "get" && path === "/auth/me/reviews/summary") {
+    const due = dueReviews();
+    const overdue = due.filter((row) => Date.parse(row.nextReviewAt) < startOfToday()).length;
+    return {
+      status: 200,
+      data: { dueToday: due.length, overdue, graduated: graduatedCount() },
+    };
+  }
+  if (method === "get" && path === "/auth/me/reviews/due") {
+    const limit = Math.min(50, Number(query.get("limit") ?? 20) || 20);
+    return {
+      status: 200,
+      data: dueReviews().slice(0, limit).map((row) => ({
+        ...toPublicQuiz(row.item, row.workbookId, row.certificationType),
+        intervalDays: row.intervalDays,
+        nextReviewAt: row.nextReviewAt,
+      })),
+    };
+  }
+  if (method === "post" && path === "/auth/me/exams") {
+    const certificationType = String(body.certificationType ?? "");
+    const existing = exams.find(
+      (exam) => exam.certificationType === certificationType && exam.status === "in_progress",
+    );
+    if (existing) return { status: 200, data: examView(existing, true) };
+    const pool = publishedItems(certificationType);
+    if (pool.length === 0) {
+      return { status: 400, data: { message: "이 자격증의 공개 문항이 없습니다." } };
+    }
+    const started = new Date();
+    const created: MockExam = {
+      id: `exam-${exams.length + 1}`,
+      certificationType,
+      status: "in_progress",
+      requestedCount: 65,
+      questionCount: pool.length,
+      durationMinutes: 130,
+      startedAt: started.toISOString(),
+      deadlineAt: new Date(started.getTime() + 130 * 60 * 1000).toISOString(),
+      submittedAt: null,
+      timedOut: false,
+      correctCount: null,
+      totalCount: pool.length,
+      scaledScore: null,
+      questions: pool.map((row) => row.item),
+      workbookId: pool[0]?.workbookId ?? "",
+    };
+    exams.push(created);
+    return { status: 201, data: examView(created, true) };
+  }
+  if (method === "get" && path === "/auth/me/exams") {
+    return { status: 200, data: exams.map((exam) => examView(exam, false)) };
+  }
+  const examOne = path.match(/^\/auth\/me\/exams\/([^/]+)$/);
+  if (examOne && method === "get") {
+    const exam = exams.find((row) => row.id === examOne[1]);
+    if (!exam) return { status: 404, data: { message: "모의고사를 찾을 수 없습니다." } };
+    return { status: 200, data: examView(exam, true) };
+  }
+  const examSubmit = path.match(/^\/auth\/me\/exams\/([^/]+)\/submit$/);
+  if (examSubmit && method === "post") {
+    const exam = exams.find((row) => row.id === examSubmit[1]);
+    if (!exam) return { status: 404, data: { message: "모의고사를 찾을 수 없습니다." } };
+    if (exam.status === "submitted") {
+      return { status: 409, data: { message: "이미 제출한 모의고사입니다." } };
+    }
+    const incoming = Array.isArray(body.answers) ? (body.answers as Record<string, unknown>[]) : [];
+    for (const row of incoming) {
+      if (!exam.questions.some((item) => item.id === String(row.questionId ?? ""))) {
+        return { status: 400, data: { message: "이 모의고사에 없는 문항입니다." } };
+      }
+    }
+    const byId = new Map(incoming.map((row) => [String(row.questionId ?? ""), row.selected]));
+    const answers = exam.questions.map((item) => ({
+      questionId: item.id,
+      selected: byId.has(item.id) ? byId.get(item.id) : null,
+    }));
+    const graded = gradeAnswers(answers);
+    exam.status = "submitted";
+    exam.submittedAt = new Date().toISOString();
+    exam.timedOut = Date.now() > Date.parse(exam.deadlineAt);
+    exam.correctCount = graded.correctCount;
+    exam.scaledScore = Math.round((graded.correctCount / Math.max(1, graded.total)) * 1000);
+    exam.results = graded.results;
+    if (user.role !== "admin") rememberReviews(graded);
+    return {
+      status: 200,
+      data: {
+        ...examView(exam, false),
+        total: graded.total,
+        correctCount: graded.correctCount,
+        accuracy: Number(((graded.correctCount / Math.max(1, graded.total)) * 100).toFixed(1)),
+        scaledScore: exam.scaledScore,
+        scaledScoreMax: 1000,
+        scoringNote:
+          "1000점 환산은 정답 수 비율을 그대로 늘린 값이며, AWS 실제 시험의 채점 방식이나 합격 점수가 아닙니다.",
+        timedOut: exam.timedOut,
+        domainScores: domainScores(exam, graded.results),
+        results: graded.results,
+        statsExcluded: user.role === "admin",
+      },
+    };
+  }
+  if (method === "post" && path === "/auth/me/question-reports") {
+    const questionId = String(body.questionId ?? "");
+    if (!findItem(questionId)) {
+      return { status: 400, data: { message: "문항 id가 올바르지 않습니다." } };
+    }
+    const reason = String(body.reason ?? "");
+    if (!["wrong_answer", "wrong_choices", "wrong_explanation", "typo", "other"].includes(reason)) {
+      return { status: 400, data: { message: "신고 사유가 올바르지 않습니다." } };
+    }
+    const text = String(body.body ?? "");
+    if (text.length > 300) return { status: 400, data: { message: "신고 내용은 300자 이내여야 합니다." } };
+    const today = new Date().toISOString().slice(0, 10);
+    if (reports.some((report) => report.questionId === questionId && report.reportDate === today)) {
+      return { status: 409, data: { message: "오늘 이미 이 문항을 신고했습니다." } };
+    }
+    const created: MockReport = {
+      id: reportSeq++,
+      userId: user.id,
+      questionId,
+      reportDate: today,
+      reason,
+      body: text,
+      selectedAnswer: body.selected == null ? null : storedAnswer(body.selected),
+      status: "open",
+      kind: "user_report",
+      adminMemo: "",
+      createdAt: new Date().toISOString(),
+    };
+    reports.push(created);
+    return { status: 201, data: created };
+  }
+  if (method === "get" && path === "/admin/question-reports") {
+    const status = query.get("status");
+    const list = status ? reports.filter((report) => report.status === status) : reports.slice(-200);
+    return { status: 200, data: list };
+  }
+  const reportPatch = path.match(/^\/admin\/question-reports\/(\d+)$/);
+  if (reportPatch && method === "patch") {
+    const report = reports.find((row) => row.id === Number(reportPatch[1]));
+    if (!report) return { status: 404, data: { message: "신고를 찾을 수 없습니다." } };
+    const status = String(body.status ?? "");
+    if (!["open", "fixed", "dismissed"].includes(status)) {
+      return { status: 400, data: { message: "신고 상태가 올바르지 않습니다." } };
+    }
+    report.status = status as MockReport["status"];
+    report.adminMemo = String(body.adminMemo ?? report.adminMemo ?? "");
+    return { status: 200, data: report };
+  }
+  if (method === "post" && path === "/admin/embeddings/reindex") {
+    return { status: 200, data: { attempted: 6, indexed: 6, embeddingPending: 0 } };
   }
 
   return { status: 404, data: { message: `mock에 없는 경로: ${method} ${path}` } };

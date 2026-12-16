@@ -10,6 +10,7 @@ const NAV = [
   { href: "/admin", label: "통계", exact: true },
   { href: "/admin/notice", label: "공지", exact: false },
   { href: "/admin/workbook", label: "문제집", exact: false },
+  { href: "/admin/reports", label: "신고함", exact: false },
 ] as const;
 
 function isActive(pathname: string, href: string, exact: boolean) {

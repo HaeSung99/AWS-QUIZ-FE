@@ -46,6 +46,7 @@ export type WeaknessComment = {
   requiredAttemptCount: number;
   remainingAttemptCount: number;
   ready: boolean;
+  regenerationLimited?: boolean;
 };
 
 export type LearningStats = {
@@ -71,8 +72,8 @@ export type ReviewItem = {
   choices: string[];
   difficulty: string;
   questionCategory: string;
-  selectedAnswer: string | null;
-  correctAnswer: string;
+  selectedAnswer: string | string[] | null;
+  correctAnswer: string | string[];
   isCorrect: boolean;
   explanation?: string;
 };
@@ -103,19 +104,22 @@ export type QuizQuestion = {
   certificationType?: string | null;
   similarity?: number;
   recommendReason?: string;
+  /** 고를 정답 개수. 없거나 1이면 하나만 고릅니다. */
+  answerCount?: number;
+  reviewIntervalDays?: number;
 };
 
-export type QuizMode = "workbook" | "category" | "recommended" | "daily";
+export type QuizMode = "workbook" | "category" | "recommended" | "daily" | "review" | "exam";
 
 export type QuizAnswerInput = {
   questionId: string;
-  selected: string | null;
+  selected: string | string[] | null;
 };
 
 export type QuizGradeResult = {
   questionId: string;
-  selected: string | null;
-  correctAnswer: string;
+  selected: string | string[] | null;
+  correctAnswer: string | string[];
   isCorrect: boolean;
   explanation: string;
 };
@@ -137,12 +141,92 @@ export type AdminQuestionItem = {
   questionNumber: number;
   questionDescription: string;
   choices: string[];
-  answer: string;
+  answer: string | string[];
   hint: string;
   difficulty: string;
   questionCategory: string;
   explanation?: string;
   embeddingPending?: boolean;
+  stats?: {
+    attemptCount: number;
+    correctCount: number;
+    accuracy: number | null;
+    topWrongChoice: string | string[] | null;
+    openReportCount: number;
+  };
+};
+
+export type ExamQuestion = QuizQuestion;
+
+export type ExamSummary = {
+  id: string;
+  certificationType: string;
+  status: "in_progress" | "submitted";
+  requestedCount: number;
+  questionCount: number;
+  durationMinutes: number;
+  startedAt: string;
+  deadlineAt: string;
+  submittedAt: string | null;
+  timedOut: boolean;
+  correctCount: number | null;
+  totalCount: number;
+  scaledScore: number | null;
+};
+
+export type DomainScore = {
+  category: string;
+  total: number;
+  correctCount: number;
+  accuracy: number;
+};
+
+export type ExamDetail = ExamSummary & {
+  questions?: ExamQuestion[];
+  scoringNote?: string;
+  scaledScoreMax?: number;
+  domainScores?: DomainScore[];
+  results?: QuizGradeResult[];
+  statsExcluded?: boolean;
+  accuracy?: number;
+};
+
+export type ExamSubmitResponse = {
+  id: string;
+  total: number;
+  correctCount: number;
+  accuracy: number;
+  scaledScore: number;
+  scaledScoreMax: number;
+  scoringNote: string;
+  timedOut: boolean;
+  domainScores: DomainScore[];
+  results: QuizGradeResult[];
+  statsExcluded?: boolean;
+};
+
+export type QuestionReportReason = "wrong_answer" | "wrong_choices" | "wrong_explanation" | "typo" | "other";
+
+export type QuestionReportStatus = "open" | "fixed" | "dismissed";
+
+export type QuestionReport = {
+  id: number;
+  userId?: number;
+  questionId: string;
+  reportDate?: string;
+  reason: QuestionReportReason;
+  body: string;
+  selectedAnswer?: string | string[] | null;
+  status: QuestionReportStatus;
+  kind?: string;
+  adminMemo?: string | null;
+  createdAt?: string;
+};
+
+export type EmbeddingReindexResult = {
+  attempted: number;
+  indexed: number;
+  embeddingPending: number;
 };
 
 export type CategoryRecommendation = {

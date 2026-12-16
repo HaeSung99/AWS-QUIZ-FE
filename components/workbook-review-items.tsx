@@ -1,6 +1,8 @@
 "use client";
 
+import { QuestionReportButton } from "@/components/question-report-button";
 import type { ReviewItem } from "@/lib/api";
+import { answerList } from "@/lib/answer-value";
 
 export function WorkbookReviewItems({
   items,
@@ -20,11 +22,8 @@ export function WorkbookReviewItems({
   return (
     <ul className="flex flex-col gap-4">
       {items.map((item) => {
-        const correctChoiceIndex = item.choices.indexOf(item.correctAnswer);
-        const selectedChoiceIndex =
-          item.selectedAnswer !== null
-            ? item.choices.indexOf(item.selectedAnswer)
-            : -1;
+        const correctAnswers = answerList(item.correctAnswer);
+        const selectedAnswers = answerList(item.selectedAnswer);
 
         return (
           <li
@@ -55,8 +54,8 @@ export function WorkbookReviewItems({
 
             <ul className="mt-3 flex flex-col gap-1.5">
               {item.choices.map((choice, idx) => {
-                const isCorrectChoice = idx === correctChoiceIndex;
-                const isSelectedChoice = idx === selectedChoiceIndex;
+                const isCorrectChoice = correctAnswers.includes(choice);
+                const isSelectedChoice = selectedAnswers.includes(choice);
                 const isWrongSelection = isSelectedChoice && !item.isCorrect;
 
                 return (
@@ -93,14 +92,15 @@ export function WorkbookReviewItems({
               })}
             </ul>
 
-            {item.selectedAnswer === null && (
+            {selectedAnswers.length === 0 ? (
               <p className="mt-2 text-xs text-warning">미응답 (오답 처리)</p>
-            )}
+            ) : null}
             {item.explanation ? (
               <p className="mt-3 rounded-lg border border-border-default bg-surface px-3 py-2 text-xs leading-relaxed text-fg-muted">
                 해설: {item.explanation}
               </p>
             ) : null}
+            <QuestionReportButton questionId={item.questionId} selected={item.selectedAnswer} />
           </li>
         );
       })}

@@ -3,7 +3,10 @@ import type {
   AdminOverview,
   AdminQuestionItem,
   CategoryRecommendation,
+  EmbeddingReindexResult,
   Notice,
+  QuestionReport,
+  QuestionReportStatus,
   Workbook,
   WorkbookAccuracy,
 } from "./types";
@@ -62,9 +65,16 @@ export const adminApi = {
     return api.delete<void>(`/admin/questions/${workbookId}`);
   },
 
-  getWorkbookItems(workbookId: string) {
+  getWorkbookItems(
+    workbookId: string,
+    query?: { accuracy?: "low" | "high"; minAttempts?: number },
+  ) {
+    const params = new URLSearchParams();
+    if (query?.accuracy) params.set("accuracy", query.accuracy);
+    if (query?.minAttempts) params.set("minAttempts", String(query.minAttempts));
+    const suffix = params.size > 0 ? `?${params.toString()}` : "";
     return api
-      .get<AdminQuestionItem[]>(`/admin/questions/${workbookId}/items`)
+      .get<AdminQuestionItem[]>(`/admin/questions/${workbookId}/items${suffix}`)
       .then((r) => r.data);
   },
 
@@ -73,7 +83,7 @@ export const adminApi = {
     body: {
       questionDescription: string;
       choices: string[];
-      answer: string;
+      answer: string | string[];
       hint: string;
       difficulty: string;
       questionCategory: string;
@@ -91,7 +101,7 @@ export const adminApi = {
     body: {
       questionDescription: string;
       choices: string[];
-      answer: string;
+      answer: string | string[];
       hint: string;
       difficulty: string;
       questionCategory: string;
@@ -125,6 +135,24 @@ export const adminApi = {
     return api
       .post<CategoryRecommendation[]>("/admin/question-categories/recommend", body)
       .then((r) => r.data);
+  },
+
+  listQuestionReports(status?: QuestionReportStatus) {
+    const suffix = status ? `?status=${status}` : "";
+    return api.get<QuestionReport[]>(`/admin/question-reports${suffix}`).then((r) => r.data);
+  },
+
+  updateQuestionReport(
+    reportId: number,
+    body: { status: QuestionReportStatus; adminMemo?: string },
+  ) {
+    return api
+      .patch<QuestionReport>(`/admin/question-reports/${reportId}`, body)
+      .then((r) => r.data);
+  },
+
+  reindexEmbeddings() {
+    return api.post<EmbeddingReindexResult>("/admin/embeddings/reindex", {}).then((r) => r.data);
   },
 
   getWorkbookAccuracy() {

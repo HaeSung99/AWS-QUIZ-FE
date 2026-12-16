@@ -15,17 +15,20 @@ import {
   type ReviewItem,
 } from "@/lib/api";
 import { readStoredUser, updateStoredUser } from "@/lib/auth-client";
+import { answerList, toggleChoice, type StoredAnswer } from "@/lib/answer-value";
 import { buildGradeAnswers } from "@/lib/quiz-answers";
+import { nextReviewMessage } from "@/lib/review-schedule";
 import {
   clearQuizProgress,
   quizProgressKey,
   readQuizProgress,
   writeQuizProgress,
 } from "@/lib/quiz-progress";
+import { guestStartHref } from "@/lib/guest-quiz";
 import { safeReturnPath } from "@/lib/return-to";
-import { useAuthSnapshot } from "@/lib/use-auth";
+import { useAuthSnapshot, useClientReady } from "@/lib/use-auth";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 function scrollToReviewItem(questionId: string) {
@@ -34,7 +37,13 @@ function scrollToReviewItem(questionId: string) {
     ?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function quizMode(workbookId: string, isRecommended: boolean, isDaily: boolean): QuizMode {
+function quizMode(
+  workbookId: string,
+  isRecommended: boolean,
+  isDaily: boolean,
+  isReview: boolean,
+): QuizMode {
+  if (isReview) return "review";
   if (isDaily) return "daily";
   if (isRecommended) return "recommended";
   if (workbookId) return "workbook";
@@ -47,13 +56,15 @@ function QuizPageContent() {
   const category = searchParams.get("category")?.trim() ?? "";
   const isRecommendedMode = searchParams.get("recommended") === "weakness";
   const isDailyMode = searchParams.get("daily") === "true";
-  const needsLogin = isRecommendedMode || isDailyMode;
+  const isReviewMode = searchParams.get("review") === "due";
+  const ready = useClientReady();
+  const router = useRouter();
   const { isLoggedIn, isAdmin } = useAuthSnapshot();
   const [questions, setQuestions] = useState<QuizQuestion[]>([]);
   const [loadState, setLoadState] = useState<"idle" | "loading" | "error" | "ready">("idle");
   const [loadError, setLoadError] = useState("");
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, StoredAnswer>>({});
   const [message, setMessage] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [gradeResults, setGradeResults] = useState<QuizGradeResult[]>([]);
@@ -63,18 +74,19 @@ function QuizPageContent() {
   >({});
   const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const isCategoryMode = !workbookId && Boolean(category);
-  const hasTarget = Boolean(workbookId || category || isRecommendedMode || isDailyMode);
+  const isCategoryMode = !workbookId && Boolean(category) && !isReviewMode;
+  const hasTarget = Boolean(workbookId || category || isRecommendedMode || isDailyMode || isReviewMode);
   const progressKey = quizProgressKey({
     workbookId,
     category,
     isRecommended: isRecommendedMode,
     isDaily: isDailyMode,
+    isReview: isReviewMode,
   });
   const progressReady = useRef(false);
 
   const loadQuestions = useCallback(async () => {
-    if (!isApiConfigured() || !hasTarget || (needsLogin && !isLoggedIn)) return;
+    if (!isApiConfigured() || !hasTarget || !isLoggedIn) return;
     progressReady.current = false;
     setLoadState("loading");
     setLoadError("");
@@ -86,19 +98,25 @@ function QuizPageContent() {
     setSubmitted(false);
     setCurrentIndex(0);
     try {
-      const data = isDailyMode
-        ? await userApi.getDailyQuestions(5)
-        : isRecommendedMode
-          ? await userApi.getRecommendedQuestions(20)
-          : workbookId
-            ? await publicApi.getWorkbookItems(workbookId)
-            : await publicApi.getQuestionsByCategory(category, 20);
+      const data = isReviewMode
+        ? await userApi.getDueReviews(20)
+        : isDailyMode
+          ? await userApi.getDailyQuestions(5)
+          : isRecommendedMode
+            ? await userApi.getRecommendedQuestions(20)
+            : workbookId
+              ? await publicApi.getWorkbookItems(workbookId)
+              : await publicApi.getQuestionsByCategory(category, 20);
       const saved = readQuizProgress(window.sessionStorage, progressKey);
-      const restored: Record<string, string> = {};
+      const restored: Record<string, StoredAnswer> = {};
       if (saved) {
         for (const question of data) {
-          const selected = saved.answers[question.id];
-          if (selected && question.choices.includes(selected)) restored[question.id] = selected;
+          const limit = Math.max(1, question.answerCount ?? 1);
+          const kept = answerList(saved.answers[question.id])
+            .filter((choice) => question.choices.includes(choice))
+            .slice(0, limit);
+          if (kept.length === 0) continue;
+          restored[question.id] = limit <= 1 ? kept[0] : kept;
         }
       }
       setQuestions(data);
@@ -110,7 +128,7 @@ function QuizPageContent() {
       setLoadError(getApiErrorMessage(error, "문제 조회 실패"));
       setLoadState("error");
     }
-  }, [workbookId, category, isRecommendedMode, isDailyMode, isLoggedIn, hasTarget, needsLogin, progressKey]);
+  }, [workbookId, category, isRecommendedMode, isDailyMode, isReviewMode, isLoggedIn, hasTarget, progressKey]);
 
   useEffect(() => {
     void loadQuestions();
@@ -160,14 +178,10 @@ function QuizPageContent() {
     setIsSubmitting(true);
     try {
       const payload = buildGradeAnswers(questions, answers);
-      const mode = quizMode(workbookId, isRecommendedMode, isDailyMode);
-      const grade = isLoggedIn
-        ? await userApi.recordWorkbookAttempt({
-            workbookId: workbookId || undefined,
-            mode,
-            answers: payload,
-          })
-        : await publicApi.gradeQuiz(payload);
+      const mode = quizMode(workbookId, isRecommendedMode, isDailyMode, isReviewMode);
+      const grade = await userApi.recordWorkbookAttempt(
+        workbookId ? { workbookId, mode, answers: payload } : { mode, answers: payload },
+      );
       const results = Array.isArray(grade.results) ? grade.results : [];
       setGradeResults(results);
       setGradeScore({
@@ -184,13 +198,18 @@ function QuizPageContent() {
       const adminNote = grade.statsExcluded
         ? " 관리자 제출은 통계에 반영되지 않습니다."
         : "";
-      setMessage(
-        isLoggedIn
-          ? `채점 완료${adminNote}`
-          : "채점 완료 (로그인하지 않아 학습 기록에는 저장되지 않습니다)",
-      );
+      const reviewNote = isReviewMode
+        ? results
+            .map((item) => {
+              const question = questions.find((row) => row.id === item.questionId);
+              const label = question ? `${question.questionNumber}번` : "문항";
+              return `${label}: ${nextReviewMessage(item.isCorrect, question?.reviewIntervalDays)}`;
+            })
+            .join(" ")
+        : "";
+      setMessage(`채점 완료${adminNote}${reviewNote ? ` ${reviewNote}` : ""}`);
 
-      if (isLoggedIn && workbookId) {
+      if (workbookId) {
         try {
           const data = await userApi.markWorkbookSolved(workbookId);
           const stored = readStoredUser();
@@ -214,20 +233,25 @@ function QuizPageContent() {
     }
   };
 
-  const returnTo = safeReturnPath(
-    `/Quiz?${searchParams.toString()}`,
-  );
+  const returnTo = safeReturnPath(`/Quiz?${searchParams.toString()}`);
 
-  if (needsLogin && !isLoggedIn) {
+  useEffect(() => {
+    if (!ready || isLoggedIn) return;
+    router.replace(guestStartHref(returnTo ?? "/Quiz"));
+  }, [ready, isLoggedIn, returnTo, router]);
+
+  if (!ready) {
     return (
-      <main className="flex min-h-screen flex-col items-center justify-center bg-canvas px-4 text-fg">
-        <p className="text-fg-muted">이 문제는 로그인 후 풀 수 있습니다.</p>
-        <Link
-          href={returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : "/login"}
-          className="mt-4 text-sm text-primary-text underline-offset-2 hover:underline"
-        >
-          로그인하러 가기 →
-        </Link>
+      <main className="flex min-h-screen items-center justify-center bg-canvas px-4 text-fg">
+        <p className="text-sm text-fg-muted">확인 중</p>
+      </main>
+    );
+  }
+
+  if (!isLoggedIn) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-canvas px-4 text-fg">
+        <p className="text-sm text-fg-muted">안내 페이지로 이동 중</p>
       </main>
     );
   }
@@ -250,7 +274,7 @@ function QuizPageContent() {
           </div>
         ) : questions.length === 0 ? (
           <div className="rounded-lg border border-border-default bg-surface px-4 py-6 text-center text-sm text-fg-muted shadow-card">
-            <p>등록된 문제가 없습니다.</p>
+            <p>{isReviewMode ? "오늘 복습할 문항이 없습니다." : "등록된 문제가 없습니다."}</p>
             <RetryButton onRetry={() => void loadQuestions()} />
           </div>
         ) : submitted ? (
@@ -268,7 +292,7 @@ function QuizPageContent() {
             answers={answers}
             infoRevealByQuestion={infoRevealByQuestion}
             message={message}
-            isDailyMode={isDailyMode}
+            isDailyMode={isDailyMode || isReviewMode}
             isRecommendedMode={isRecommendedMode}
             isCategoryMode={isCategoryMode}
             category={category}
@@ -276,7 +300,13 @@ function QuizPageContent() {
             isSubmitting={isSubmitting}
             onSelectIndex={setCurrentIndex}
             onAnswer={(questionId, choice) =>
-              setAnswers((prev) => ({ ...prev, [questionId]: choice }))
+              setAnswers((prev) => {
+                const question = questions.find((row) => row.id === questionId);
+                return {
+                  ...prev,
+                  [questionId]: toggleChoice(prev[questionId], choice, question?.answerCount ?? 1),
+                };
+              })
             }
             onToggleReveal={(questionId, field) =>
               setInfoRevealByQuestion((prev) => {

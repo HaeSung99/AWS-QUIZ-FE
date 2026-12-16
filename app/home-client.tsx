@@ -15,8 +15,10 @@ import { normalizeCertificationCode } from "@/lib/certifications";
 import { updateStoredUser } from "@/lib/auth-client";
 import { useAuthSnapshot } from "@/lib/use-auth";
 import { formatDateTimeSeoul } from "@/lib/date-kst";
+import { guestStartHref } from "@/lib/guest-quiz";
 import type { LoadResult } from "@/lib/load-result";
 import { Modal } from "@/components/modal";
+import { ReviewDueCard } from "@/components/review-due-card";
 import { RetryButton } from "@/components/retry-button";
 import {
   SITE_HOME_CONTENT_NOTICE,
@@ -102,6 +104,7 @@ export default function HomeClient({
   const [globalWeakCategories, setGlobalWeakCategories] = useState<WeakCategory[]>([]);
   const [weakCategoriesLoading, setWeakCategoriesLoading] = useState(false);
   const [weaknessComment, setWeaknessComment] = useState("");
+  const [regenerationLimited, setRegenerationLimited] = useState(false);
   const [weaknessCommentLoading, setWeaknessCommentLoading] = useState(false);
   const [weaknessProgress, setWeaknessProgress] = useState<{
     attemptCount: number;
@@ -121,6 +124,7 @@ export default function HomeClient({
     setMyWeakCategories([]);
     setGlobalWeakCategories([]);
     setWeaknessComment("");
+    setRegenerationLimited(false);
     setWeaknessProgress(null);
     setPersonalWorkbookAccuracyMap({});
   }, []);
@@ -151,6 +155,7 @@ export default function HomeClient({
         setMyWeakCategories(Array.isArray(personal) ? personal : []);
         setGlobalWeakCategories(Array.isArray(globalCategories) ? globalCategories : []);
         setWeaknessComment(comment.comment);
+        setRegenerationLimited(Boolean(comment.regenerationLimited));
         setWeaknessProgress({
           attemptCount: comment.attemptCount,
           requiredAttemptCount: comment.requiredAttemptCount,
@@ -341,7 +346,7 @@ export default function HomeClient({
 
   const handleDailyQuestionClick = () => {
     if (!isLoggedIn) {
-      router.push(`/login?returnTo=${encodeURIComponent(DAILY_QUIZ_PATH)}`);
+      router.push(guestStartHref(DAILY_QUIZ_PATH));
       return;
     }
     if (!targetCertificationType) {
@@ -393,10 +398,14 @@ export default function HomeClient({
                   </p>
                 </div>
                 <Link
-                  href={`/Quiz?category=${encodeURIComponent(item.category)}`}
+                  href={
+                    isLoggedIn
+                      ? `/Quiz?category=${encodeURIComponent(item.category)}`
+                      : guestStartHref(`/Quiz?category=${encodeURIComponent(item.category)}`)
+                  }
                   className="inline-flex shrink-0 items-center justify-center rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-fg transition hover:bg-primary-hover"
                 >
-                  이 유형 풀기
+                  {isLoggedIn ? "이 유형 풀기" : "로그인 후 풀기"}
                 </Link>
               </div>
             </li>
@@ -442,6 +451,12 @@ export default function HomeClient({
                 >
                   오늘의 문제 풀기
                 </button>
+                <Link
+                  href="/exam"
+                  className="inline-flex items-center justify-center rounded-lg border border-border-strong bg-surface px-4 py-2 text-sm font-medium text-fg-muted transition hover:bg-surface-hover hover:text-fg"
+                >
+                  실전 모의고사
+                </Link>
                 <a
                   href="#workbooks"
                   className="inline-flex items-center justify-center rounded-lg border border-border-strong bg-surface px-4 py-2 text-sm font-medium text-fg-muted transition hover:bg-surface-hover hover:text-fg"
@@ -449,6 +464,7 @@ export default function HomeClient({
                   문제집 둘러보기
                 </a>
               </div>
+              <ReviewDueCard />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1">
@@ -553,6 +569,9 @@ export default function HomeClient({
                         )
                   : "로그인하면 최근 풀이 기록을 바탕으로 AI 약점 분석을 볼 수 있습니다."}
               </p>
+              {isLoggedIn && regenerationLimited ? (
+                <p className="mt-2 text-xs text-fg-muted">오늘은 더 갱신되지 않습니다.</p>
+              ) : null}
               <p className="mt-2 text-xs leading-relaxed text-fg-muted">
                 {isLoggedIn && weaknessProgress ? (
                   weaknessProgress.ready ? (
@@ -576,7 +595,7 @@ export default function HomeClient({
             </div>
             {!isLoggedIn ? (
               <Link
-                href={`/login?returnTo=${encodeURIComponent(RECOMMENDED_QUIZ_PATH)}`}
+                href={guestStartHref(RECOMMENDED_QUIZ_PATH)}
                 className="inline-flex shrink-0 items-center justify-center rounded-lg bg-ai px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90"
               >
                 유사 문제 풀기
@@ -829,10 +848,14 @@ export default function HomeClient({
                               </div>
                             </div>
                             <Link
-                              href={`/Quiz?workbookId=${workbook.id}`}
+                              href={
+                                isLoggedIn
+                                  ? `/Quiz?workbookId=${workbook.id}`
+                                  : guestStartHref(`/Quiz?workbookId=${workbook.id}`)
+                              }
                               className="inline-flex shrink-0 items-center justify-center rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-fg transition hover:bg-primary-hover"
                             >
-                              문제 풀기
+                              {isLoggedIn ? "문제 풀기" : "로그인 후 풀기"}
                             </Link>
                           </div>
                         </li>
