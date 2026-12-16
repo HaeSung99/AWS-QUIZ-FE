@@ -2,6 +2,7 @@
 
 import {
   authApi,
+  getApiErrorMessage,
   isApiConfigured,
   publicApi,
   userApi,
@@ -14,6 +15,9 @@ import { normalizeCertificationCode } from "@/lib/certifications";
 import { updateStoredUser } from "@/lib/auth-client";
 import { useAuthSnapshot } from "@/lib/use-auth";
 import { formatDateTimeSeoul } from "@/lib/date-kst";
+import type { LoadResult } from "@/lib/load-result";
+import { Modal } from "@/components/modal";
+import { RetryButton } from "@/components/retry-button";
 import {
   SITE_HOME_CONTENT_NOTICE,
   SITE_HOME_HERO_LEDE,
@@ -39,6 +43,18 @@ const SITE_CERT_GUIDE = {
   },
 };
 
+type ListState<T> =
+  | { status: "loading" }
+  | { status: "error"; error: string }
+  | { status: "ready"; data: T };
+
+function fromInitial<T>(result: LoadResult<T[]>): ListState<T[]> {
+  return result.ok ? { status: "ready", data: result.data } : { status: "error", error: result.error };
+}
+
+const DAILY_QUIZ_PATH = "/Quiz?daily=true";
+const RECOMMENDED_QUIZ_PATH = "/Quiz?recommended=weakness";
+
 const workbookLatestTime = (workbook: Workbook) => {
   const updated = workbook.updatedAt ? new Date(workbook.updatedAt).getTime() : NaN;
   const created = workbook.createdAt ? new Date(workbook.createdAt).getTime() : NaN;
@@ -52,21 +68,33 @@ export default function HomeClient({
   initialWorkbooks,
   initialAccuracy,
 }: {
-  initialNotices: Notice[];
-  initialWorkbooks: Workbook[];
-  initialAccuracy: WorkbookAccuracy[];
+  initialNotices: LoadResult<Notice[]>;
+  initialWorkbooks: LoadResult<Workbook[]>;
+  initialAccuracy: LoadResult<WorkbookAccuracy[]>;
 }) {
   const router = useRouter();
   const { isLoggedIn } = useAuthSnapshot();
   const [search, setSearch] = useState("");
   const [workbookPage, setWorkbookPage] = useState(1);
-  const [noticeItems] = useState(initialNotices);
-  const [workbookItems] = useState(initialWorkbooks);
-  const [workbookAccuracyMap] = useState<Record<string, number>>(() => {
+  const [noticeState, setNoticeState] = useState<ListState<Notice[]>>(() => fromInitial(initialNotices));
+  const [workbookState, setWorkbookState] = useState<ListState<Workbook[]>>(() => fromInitial(initialWorkbooks));
+  const [accuracyState, setAccuracyState] = useState<ListState<WorkbookAccuracy[]>>(() =>
+    fromInitial(initialAccuracy),
+  );
+  const noticeItems = useMemo(
+    () => (noticeState.status === "ready" ? noticeState.data : []),
+    [noticeState],
+  );
+  const workbookItems = useMemo(
+    () => (workbookState.status === "ready" ? workbookState.data : []),
+    [workbookState],
+  );
+  const workbookAccuracyMap = useMemo(() => {
     const map: Record<string, number> = {};
-    for (const row of initialAccuracy) map[row.workbookId] = row.accuracy;
+    if (accuracyState.status !== "ready") return map;
+    for (const row of accuracyState.data) map[row.workbookId] = row.accuracy;
     return map;
-  });
+  }, [accuracyState]);
   const [personalWorkbookAccuracyMap, setPersonalWorkbookAccuracyMap] = useState<
     Record<string, number>
   >({});
@@ -267,9 +295,53 @@ export default function HomeClient({
     }
   };
 
+  const reloadPublicLists = async () => {
+    setNoticeState({ status: "loading" });
+    setWorkbookState({ status: "loading" });
+    setAccuracyState({ status: "loading" });
+    const [notices, workbooks, accuracy] = await Promise.allSettled([
+      publicApi.getNotices(),
+      publicApi.getWorkbooks(),
+      publicApi.getWorkbookAccuracy(),
+    ]);
+    setNoticeState(
+      notices.status === "fulfilled" && Array.isArray(notices.value)
+        ? { status: "ready", data: notices.value }
+        : {
+            status: "error",
+            error:
+              notices.status === "rejected"
+                ? getApiErrorMessage(notices.reason, "공지를 불러오지 못했습니다.")
+                : "공지 응답 형식이 올바르지 않습니다.",
+          },
+    );
+    setWorkbookState(
+      workbooks.status === "fulfilled" && Array.isArray(workbooks.value)
+        ? { status: "ready", data: workbooks.value }
+        : {
+            status: "error",
+            error:
+              workbooks.status === "rejected"
+                ? getApiErrorMessage(workbooks.reason, "문제집을 불러오지 못했습니다.")
+                : "문제집 응답 형식이 올바르지 않습니다.",
+          },
+    );
+    setAccuracyState(
+      accuracy.status === "fulfilled" && Array.isArray(accuracy.value)
+        ? { status: "ready", data: accuracy.value }
+        : {
+            status: "error",
+            error:
+              accuracy.status === "rejected"
+                ? getApiErrorMessage(accuracy.reason, "정답률을 불러오지 못했습니다.")
+                : "정답률 응답 형식이 올바르지 않습니다.",
+          },
+    );
+  };
+
   const handleDailyQuestionClick = () => {
     if (!isLoggedIn) {
-      router.push("/login?returnTo=%2F");
+      router.push(`/login?returnTo=${encodeURIComponent(DAILY_QUIZ_PATH)}`);
       return;
     }
     if (!targetCertificationType) {
@@ -350,7 +422,7 @@ export default function HomeClient({
           <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
             <div className="flex flex-col gap-4">
               <header className="space-y-4">
-                <div className="inline-flex rounded-full border border-primary/30 bg-primary-soft px-3 py-1 text-[11px] font-medium text-primary-text">
+                <div className="inline-flex rounded-full border border-primary/30 bg-primary-soft px-3 py-1 text-xs font-medium text-primary-text">
                   AWS 시험 대비 학습 대시보드
                 </div>
                 <div>
@@ -391,7 +463,7 @@ export default function HomeClient({
                         : "border-primary/30 bg-primary-soft"
                   }`}
                 >
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-fg-muted">
+                  <p className="text-xs font-medium uppercase tracking-wide text-fg-muted">
                     {card.label}
                   </p>
                   <p className="mt-1 text-xl font-semibold text-fg">
@@ -455,10 +527,10 @@ export default function HomeClient({
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-ai">
+                <h2 className="text-xs font-semibold uppercase tracking-wide text-ai">
                   AI 약점 분석
-                </h3>
-                <span className="rounded-full border border-ai/30 bg-surface px-2 py-0.5 text-[10px] text-fg-muted">
+                </h2>
+                <span className="rounded-full border border-ai/30 bg-surface px-2 py-0.5 text-xs text-fg-muted">
                   최근 50문제 기준
                 </span>
               </div>
@@ -504,7 +576,7 @@ export default function HomeClient({
             </div>
             {!isLoggedIn ? (
               <Link
-                href="/login"
+                href={`/login?returnTo=${encodeURIComponent(RECOMMENDED_QUIZ_PATH)}`}
                 className="inline-flex shrink-0 items-center justify-center rounded-lg bg-ai px-4 py-2 text-xs font-semibold text-white transition hover:opacity-90"
               >
                 유사 문제 풀기
@@ -568,7 +640,16 @@ export default function HomeClient({
                   공지
                 </h2>
                 <ul className="mt-2 flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto pr-0.5 text-sm leading-relaxed text-fg-muted">
-                  {noticePreview.length > 0 ? (
+                  {noticeState.status === "loading" ? (
+                    <li className="rounded-md px-2.5 py-4 text-center text-sm text-fg-muted">
+                      공지를 불러오는 중입니다.
+                    </li>
+                  ) : noticeState.status === "error" ? (
+                    <li className="rounded-md border border-danger/40 bg-danger-soft px-2.5 py-4 text-center text-sm text-fg">
+                      <p>{noticeState.error}</p>
+                      <RetryButton onRetry={() => void reloadPublicLists()} />
+                    </li>
+                  ) : noticePreview.length > 0 ? (
                     noticePreview.map((item) => (
                       <li
                         key={item.id}
@@ -615,7 +696,7 @@ export default function HomeClient({
                       <p className="text-xs font-semibold text-fg">
                         {group.cert}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-fg-subtle">
+                      <p className="mt-0.5 text-xs text-fg-subtle">
                         {group.note}
                       </p>
                       <Link
@@ -645,7 +726,7 @@ export default function HomeClient({
                   <h2 className="text-xs font-semibold uppercase tracking-wide text-fg-muted">
                     문제집
                   </h2>
-                  <p className="mt-1 text-[11px] text-fg-subtle">
+                  <p className="mt-1 text-xs text-fg-subtle">
                     검색어와 일치하는 문제집 목록입니다.
                   </p>
                 </div>
@@ -668,7 +749,7 @@ export default function HomeClient({
                     className="w-full rounded-lg border border-border-strong bg-input px-3 py-2 text-sm text-fg placeholder:text-fg-subtle outline-none ring-primary/40 focus:border-primary focus:ring-2"
                   />
                   {sortedFilteredWorkbooks.length > WORKBOOK_PAGE_SIZE ? (
-                    <span className="rounded-full border border-border-default bg-surface-2 px-2 py-0.5 text-[10px] text-fg-subtle sm:self-end">
+                    <span className="rounded-full border border-border-default bg-surface-2 px-2 py-0.5 text-xs text-fg-subtle sm:self-end">
                       페이지당 {WORKBOOK_PAGE_SIZE}개
                     </span>
                   ) : null}
@@ -676,7 +757,16 @@ export default function HomeClient({
               </div>
 
               <div className="mt-3 min-h-0 flex-1 overflow-y-auto pr-0.5">
-                {filteredWorkbooks.length === 0 ? (
+                {workbookState.status === "loading" ? (
+                  <p className="rounded-lg px-2 py-8 text-center text-sm text-fg-muted">
+                    문제집을 불러오는 중입니다.
+                  </p>
+                ) : workbookState.status === "error" ? (
+                  <div className="rounded-lg border border-danger/40 bg-danger-soft px-2 py-8 text-center text-sm text-fg">
+                    <p>{workbookState.error}</p>
+                    <RetryButton onRetry={() => void reloadPublicLists()} />
+                  </div>
+                ) : filteredWorkbooks.length === 0 ? (
                   <p className="rounded-lg border border-dashed border-border-strong px-2 py-8 text-center text-xs text-fg-subtle">
                     검색 결과가 없습니다.
                   </p>
@@ -694,11 +784,11 @@ export default function HomeClient({
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="rounded-full border border-border-default bg-surface px-2 py-0.5 text-[10px] text-fg-muted">
+                                <span className="rounded-full border border-border-default bg-surface px-2 py-0.5 text-xs text-fg-muted">
                                   {workbook.certificationType}
                                 </span>
                                 {solved ? (
-                                  <span className="rounded-full border border-success/40 bg-success-soft px-2 py-0.5 text-[10px] text-success">
+                                  <span className="rounded-full border border-success/40 bg-success-soft px-2 py-0.5 text-xs text-success">
                                     완료
                                   </span>
                                 ) : null}
@@ -709,12 +799,14 @@ export default function HomeClient({
                               <p className="mt-1 line-clamp-2 text-xs text-fg-subtle">
                                 {workbook.summary}
                               </p>
-                              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-fg-subtle">
+                              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-fg-subtle">
                                 <span className="text-primary-text">
                                   전체 평균 정답률{" "}
-                                  {typeof accuracy === "number"
-                                    ? `${accuracy.toFixed(1)}%`
-                                    : "-"}
+                                  {accuracyState.status === "error"
+                                    ? "불러오지 못함"
+                                    : typeof accuracy === "number"
+                                      ? `${accuracy.toFixed(1)}%`
+                                      : "-"}
                                   {isLoggedIn ? (
                                     <span className="text-fg-muted">
                                       {" "}
@@ -752,7 +844,7 @@ export default function HomeClient({
                         className="mt-4 flex flex-col gap-2 border-t border-border-default pt-3 sm:flex-row sm:items-center sm:justify-between"
                         aria-label="문제집 페이지"
                       >
-                        <p className="text-[11px] text-fg-subtle">
+                        <p className="text-xs text-fg-subtle">
                           {workbookRangeLabel}
                         </p>
                         <div className="flex flex-wrap items-center gap-2">
@@ -803,7 +895,7 @@ export default function HomeClient({
           >
             학습 자료 안내
           </h2>
-          <p className="mt-2 text-[11px] leading-relaxed text-fg-subtle">
+          <p className="mt-2 text-xs leading-relaxed text-fg-subtle">
             {SITE_HOME_CONTENT_NOTICE}
           </p>
         </section>
@@ -813,7 +905,7 @@ export default function HomeClient({
           <p className="text-xs font-semibold text-fg">
             문의 및 개선 제안
           </p>
-          <p className="mt-1.5 text-[11px] leading-relaxed text-fg-muted">
+          <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
             서비스 관련 문의, 불편 사항, 기능 개선 아이디어를 받습니다. 오픈채팅
             또는 메일로 자유롭게 알려 주세요.
           </p>
@@ -822,49 +914,52 @@ export default function HomeClient({
               href={OPEN_CHAT_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="rounded-lg border border-primary/50 bg-primary-soft px-3 py-1.5 text-[11px] font-medium text-primary-text transition hover:bg-primary/10"
+              className="rounded-lg border border-primary/50 bg-primary-soft px-3 py-1.5 text-xs font-medium text-primary-text transition hover:bg-primary/10"
             >
               오픈채팅
             </Link>
             <button
               type="button"
               onClick={() => void onCopyEmail()}
-              className="cursor-pointer rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-[11px] font-medium text-fg-muted transition hover:bg-surface-hover"
+              className="cursor-pointer rounded-lg border border-border-strong bg-surface px-3 py-1.5 text-xs font-medium text-fg-muted transition hover:bg-surface-hover"
             >
               메일 주소 복사
             </button>
             {copyMessage ? (
-              <span className="text-[11px] text-primary-text">{copyMessage}</span>
+              <span className="text-xs text-primary-text">{copyMessage}</span>
             ) : null}
           </div>
         </footer>
       </div>
-      {showDailyCertModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-4">
-          <div className="w-full max-w-md rounded-2xl border border-border-default bg-surface p-6 shadow-elevated">
-            <h2 className="text-lg font-semibold text-fg">목표 자격증을 먼저 선택해주세요</h2>
-            <p className="mt-3 text-sm leading-6 text-fg-muted">
-              오늘의 문제는 준비 중인 자격증을 기준으로 제공됩니다. 마이페이지에서 목표
-              자격증을 선택한 뒤 다시 시도해주세요.
-            </p>
-            <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
-              <Link
-                href="/mypage"
-                className="inline-flex justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg transition hover:bg-primary-hover"
-              >
-                마이페이지로 이동
-              </Link>
-              <button
-                type="button"
-                onClick={() => setShowDailyCertModal(false)}
-                className="inline-flex justify-center rounded-lg border border-border-strong px-4 py-2 text-sm text-fg-muted transition hover:bg-surface-hover"
-              >
-                닫기
-              </button>
-            </div>
-          </div>
+      <Modal
+        open={showDailyCertModal}
+        onClose={() => setShowDailyCertModal(false)}
+        titleId="daily-cert-title"
+        className="w-full max-w-md rounded-2xl border border-border-default bg-surface p-6 shadow-elevated"
+      >
+        <h2 id="daily-cert-title" className="text-lg font-semibold text-fg">
+          목표 자격증을 먼저 선택해주세요
+        </h2>
+        <p className="mt-3 text-sm leading-6 text-fg-muted">
+          오늘의 문제는 준비 중인 자격증을 기준으로 제공됩니다. 마이페이지에서 목표
+          자격증을 선택한 뒤 다시 시도해주세요.
+        </p>
+        <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <Link
+            href="/mypage"
+            className="inline-flex justify-center rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg transition hover:bg-primary-hover"
+          >
+            마이페이지로 이동
+          </Link>
+          <button
+            type="button"
+            onClick={() => setShowDailyCertModal(false)}
+            className="inline-flex justify-center rounded-lg border border-border-strong px-4 py-2 text-sm text-fg-muted transition hover:bg-surface-hover"
+          >
+            닫기
+          </button>
         </div>
-      ) : null}
+      </Modal>
     </main>
   );
 }

@@ -19,6 +19,8 @@ export type Workbook = {
   status?: "draft" | "published";
   createdAt?: string | null;
   updatedAt?: string | null;
+  /** 본문은 저장됐지만 추천 색인은 아직 반영되지 않았다. */
+  embeddingPending?: boolean;
 };
 
 export type WorkbookBrief = Pick<Workbook, "id" | "title" | "certificationType">;
@@ -139,6 +141,8 @@ export type AdminQuestionItem = {
   hint: string;
   difficulty: string;
   questionCategory: string;
+  explanation?: string;
+  embeddingPending?: boolean;
 };
 
 export type CategoryRecommendation = {

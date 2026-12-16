@@ -36,13 +36,16 @@ export function WorkbookList({
     <section className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-fg">문제집 목록</h2>
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => onSearch(e.target.value)}
-          placeholder="검색"
-          className="w-28 rounded-lg border border-border-default bg-surface-2 px-2 py-1 text-xs text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
-        />
+        <label className="flex items-center gap-1 text-xs font-medium text-fg">
+          검색
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+            placeholder="제목"
+            className="w-28 rounded-lg border border-border-default bg-surface-2 px-2 py-1 text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
+          />
+        </label>
       </div>
       <div className="mt-3 max-h-[560px] space-y-2 overflow-y-auto pr-1">
         {workbooks.map((workbook) => {
@@ -55,19 +58,19 @@ export function WorkbookList({
                 selected ? "border-primary bg-primary/10" : "border-border-default bg-surface-2"
               }`}
             >
-              <p className="text-[11px] text-fg-subtle">{workbook.certificationType}</p>
+              <p className="text-xs text-fg-subtle">{workbook.certificationType}</p>
               <p className="mt-1 text-sm font-medium leading-snug text-fg">{workbook.title}</p>
-              <p className="mt-1 text-[10px] font-medium">
+              <p className="mt-1 text-xs font-medium">
                 <span className={workbook.status === "draft" ? "text-warning" : "text-success"}>
                   {workbook.status === "draft" ? "게시전" : "게시완료"}
                 </span>
               </p>
               <p className="mt-1 line-clamp-2 text-xs text-fg-muted">{workbook.summary}</p>
-              <p className="mt-1 text-[10px] text-fg-subtle">
+              <p className="mt-1 text-xs text-fg-subtle">
                 작성일 {formatDateTimeSeoul(workbook.createdAt)} / 수정일{" "}
                 {formatDateTimeSeoul(workbook.updatedAt)}
               </p>
-              <p className="mt-2 text-[11px] text-primary-text">
+              <p className="mt-2 text-xs text-primary-text">
                 정답률 {accuracy ? `${accuracy.accuracy.toFixed(1)}%` : "-"}
                 {accuracy ? ` (참여 ${accuracy.attemptCount}명)` : ""}
               </p>
@@ -81,7 +84,7 @@ export function WorkbookList({
                 <button
                   type="button"
                   onClick={() => onSelect(workbook.id)}
-                  className="cursor-pointer rounded border border-border-strong px-2 py-1 text-[11px] text-fg hover:bg-surface-hover"
+                  className="cursor-pointer rounded border border-border-strong px-2 py-1 text-xs text-fg hover:bg-surface-hover"
                 >
                   문제집 선택
                 </button>
@@ -89,7 +92,7 @@ export function WorkbookList({
                   type="button"
                   aria-expanded={menuId === workbook.id}
                   onClick={() => onToggleMenu(workbook.id)}
-                  className="cursor-pointer rounded border border-border-strong px-2 py-1 text-[11px] text-fg hover:bg-surface-hover"
+                  className="cursor-pointer rounded border border-border-strong px-2 py-1 text-xs text-fg hover:bg-surface-hover"
                 >
                   메뉴
                 </button>
@@ -99,7 +102,7 @@ export function WorkbookList({
                   <button
                     type="button"
                     onClick={() => onEdit(workbook)}
-                    className="cursor-pointer rounded px-2 py-1 text-left text-[11px] text-fg hover:bg-surface-hover"
+                    className="cursor-pointer rounded px-2 py-1 text-left text-xs text-fg hover:bg-surface-hover"
                   >
                     문제집 정보 수정
                   </button>
@@ -113,7 +116,7 @@ export function WorkbookList({
                           message: `「${workbook.title}」을(를) 게시하면 이용자 홈에 노출됩니다. (문항 수가 목표에 도달한 경우에만 목록에 표시됩니다) 진행할까요?`,
                         })
                       }
-                      className="cursor-pointer rounded px-2 py-1 text-left text-[11px] text-success hover:bg-success/10"
+                      className="cursor-pointer rounded px-2 py-1 text-left text-xs text-success hover:bg-success/10"
                     >
                       게시
                     </button>
@@ -127,7 +130,7 @@ export function WorkbookList({
                           message: `「${workbook.title}」게시를 취소하면 이용자에게 더 이상 보이지 않습니다. 진행할까요?`,
                         })
                       }
-                      className="cursor-pointer rounded px-2 py-1 text-left text-[11px] text-warning hover:bg-warning/10"
+                      className="cursor-pointer rounded px-2 py-1 text-left text-xs text-warning hover:bg-warning/10"
                     >
                       게시 취소
                     </button>
@@ -141,7 +144,7 @@ export function WorkbookList({
                         message: `문제집 "${workbook.title}"을(를) 정말 삭제하시겠습니까? 관련 문항도 함께 삭제될 수 있습니다.`,
                       })
                     }
-                    className="cursor-pointer rounded px-2 py-1 text-left text-[11px] text-danger hover:bg-danger/10"
+                    className="cursor-pointer rounded px-2 py-1 text-left text-xs text-danger hover:bg-danger/10"
                   >
                     삭제
                   </button>

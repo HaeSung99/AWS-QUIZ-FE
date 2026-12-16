@@ -5,33 +5,11 @@ export const SITE_ORIGIN = "https://awsquizkr.com";
  * 검색어 대소문자·표기 차이를 줄이기 위한 보조 구문 (메타 keywords·JSON-LD alternateName 등).
  */
 export const SITE_SEARCH_PHRASE_VARIANTS: readonly string[] = [
-  // AWS + SAA
-  "aws saa",
-  "AWS saa",
-  "aws SAA",
   "AWS SAA",
-  // 덤프 (한글)
-  "aws 덤프",
-  "AWS 덤프",
-  "saa 덤프",
-  "aws saa 덤프",
-  "AWS SAA 덤프",
-  // 영문 검색 혼용
-  "aws dump",
-  "AWS dump",
-  "saa dump",
-  // 자격·시험 코드
-  "saa-c03",
   "SAA-C03",
-  "AWS saa-c03",
-  "aws saa-c03",
-  // CLF
-  "aws clf",
-  "AWS clf",
   "AWS CLF",
-  "clf-c02",
   "CLF-C02",
-  "예상문제 덤프",
+  "AWS SAA 덤프",
   "예상문제",
 ];
 
@@ -66,13 +44,15 @@ export const SITE_KEYWORDS: string[] = [
   "AWS 기출 스타일",
 ];
 
-export const SITE_DEFAULT_TITLE =
-  "AWS Quiz KR | AWS 자격증 문제 AWS SAA 덤프 AWS 퀴즈";
+/** 페이지 내용이 바뀌면 이 날짜만 올립니다. 요청마다 현재 시각을 쓰지 않습니다. */
+export const SITE_CONTENT_UPDATED = "2026-12-16";
+
+export const SITE_DEFAULT_TITLE = "AWS Quiz KR | SAA-C03·CLF-C02 한국어 연습문제";
 
 export const SITE_DEFAULT_DESCRIPTION =
-  "AWS 자격증(SAA-C03, CLF-C02 등)과 Solutions Architect·Cloud Practitioner 준비를 위한 한국어 문제집입니다. " +
-  "시험 가이드 범위에 맞춰 제작한 AWS 덤프 형식의 연습문제를 풀며 준비할 수 있고, 풀이 기록·유사 문제 추천·약점 분석을 제공합니다. " +
-  "실제 시험 공식 문항이나 정답은 포함하지 않고, 시험에 도움이 되도록 자체 작성한 예상문제입니다.";
+  "AWS 자격증(SAA-C03, CLF-C02)과 Solutions Architect·Cloud Practitioner 준비를 위한 한국어 연습문제집입니다. " +
+  "시험 가이드 범위에 맞춘 예상문제를 풀며 준비할 수 있고, 풀이 기록·유사 문제 추천·약점 분석을 제공합니다. " +
+  "검색에 쓰이는 AWS SAA 덤프와 달리, 실제 시험 공식 문항이나 정답은 포함하지 않습니다.";
 
 /** 메인 히어로 첫 문단 (대문) */
 export const SITE_HOME_HERO_LEDE =
@@ -85,8 +65,7 @@ export const SITE_HOME_CONTENT_NOTICE =
   "시험 가이드 범위와 학습에 참고할 수 있는 내용을 바탕으로, 시험 준비에 도움이 되도록 자체 제작한 연습·예상문제입니다.";
 
 /** Open Graph·Twitter 카드 등 공유 이미지용 대체 텍스트 */
-export const SITE_OG_IMAGE_ALT =
-  "AWS Quiz KR 로고 — AWS 자격증 문제 AWS SAA 덤프 AWS 퀴즈";
+export const SITE_OG_IMAGE_ALT = "AWS Quiz KR 로고 — SAA-C03·CLF-C02 한국어 연습문제";
 
 /**
  * 스크린 리더 전용(sr-only) 보충 서술. 시각적으로는 숨기고 접근성·색인 보조에 활용합니다.

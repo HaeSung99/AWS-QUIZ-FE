@@ -1,4 +1,5 @@
 import { api } from "@/lib/api-client";
+import { loadError, loadOk, type LoadResult } from "@/lib/load-result";
 import { toQuizQuestions } from "@/lib/quiz-question";
 import type {
   Notice,
@@ -50,43 +51,44 @@ export const publicApi = {
   },
 };
 
-async function fetchJsonArray<T>(url: string): Promise<T[]> {
+async function fetchJsonArray<T>(url: string, label: string): Promise<LoadResult<T[]>> {
   try {
     const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return [];
+    if (!res.ok) return loadError(`${label} 조회에 실패했습니다. (${res.status})`);
     const data = (await res.json()) as unknown;
-    return Array.isArray(data) ? (data as T[]) : [];
+    if (!Array.isArray(data)) return loadError(`${label} 응답 형식이 올바르지 않습니다.`);
+    return loadOk(data as T[]);
   } catch {
-    return [];
+    return loadError(`${label} 서버에 연결하지 못했습니다.`);
   }
 }
 
-/** SSR용 — axios 인터셉터 없이 공지 목록 조회 */
-export async function fetchNoticesForServer(baseUrl: string): Promise<Notice[]> {
+/** SSR용 — axios 인터셉터 없이 공지 목록 조회. 실패를 빈 목록으로 바꾸지 않습니다. */
+export async function fetchNoticesForServer(baseUrl: string): Promise<LoadResult<Notice[]>> {
   if (process.env.NEXT_PUBLIC_MOCK_API === "true") {
     const { getMockNotices } = await import("@/lib/mock/handle");
-    return getMockNotices();
+    return loadOk(getMockNotices());
   }
-  if (!baseUrl) return [];
-  return fetchJsonArray<Notice>(`${baseUrl}/public/notices`);
+  if (!baseUrl) return loadError("API 주소가 설정되지 않았습니다.");
+  return fetchJsonArray<Notice>(`${baseUrl}/public/notices`, "공지");
 }
 
-export async function fetchWorkbooksForServer(baseUrl: string): Promise<Workbook[]> {
+export async function fetchWorkbooksForServer(baseUrl: string): Promise<LoadResult<Workbook[]>> {
   if (process.env.NEXT_PUBLIC_MOCK_API === "true") {
     const { getMockPublicWorkbooks } = await import("@/lib/mock/handle");
-    return getMockPublicWorkbooks();
+    return loadOk(getMockPublicWorkbooks());
   }
-  if (!baseUrl) return [];
-  return fetchJsonArray<Workbook>(`${baseUrl}/public/workbooks`);
+  if (!baseUrl) return loadError("API 주소가 설정되지 않았습니다.");
+  return fetchJsonArray<Workbook>(`${baseUrl}/public/workbooks`, "문제집");
 }
 
 export async function fetchWorkbookAccuracyForServer(
   baseUrl: string,
-): Promise<WorkbookAccuracy[]> {
+): Promise<LoadResult<WorkbookAccuracy[]>> {
   if (process.env.NEXT_PUBLIC_MOCK_API === "true") {
     const { getMockWorkbookAccuracy } = await import("@/lib/mock/handle");
-    return getMockWorkbookAccuracy();
+    return loadOk(getMockWorkbookAccuracy());
   }
-  if (!baseUrl) return [];
-  return fetchJsonArray<WorkbookAccuracy>(`${baseUrl}/public/workbooks/accuracy`);
+  if (!baseUrl) return loadError("API 주소가 설정되지 않았습니다.");
+  return fetchJsonArray<WorkbookAccuracy>(`${baseUrl}/public/workbooks/accuracy`, "정답률");
 }

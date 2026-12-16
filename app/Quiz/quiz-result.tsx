@@ -35,6 +35,7 @@ export function QuizResult({
             key={item.questionId}
             type="button"
             title="클릭하면 아래 채점 상세로 이동"
+            aria-label={`${item.questionNumber}번 ${item.isCorrect ? "정답" : "오답"}`}
             onClick={() => onJump(item.questionId)}
             className={`flex items-center justify-center gap-1 rounded-lg border-2 px-2 py-2 text-sm font-medium shadow-sm transition hover:scale-105 ${
               item.isCorrect
@@ -43,7 +44,9 @@ export function QuizResult({
             }`}
           >
             <span>{item.questionNumber}</span>
-            <span className="text-xs">{item.isCorrect ? "✓" : "✗"}</span>
+            <span className="text-xs" aria-hidden="true">
+              {item.isCorrect ? "✓" : "✗"}
+            </span>
           </button>
         ))}
       </div>

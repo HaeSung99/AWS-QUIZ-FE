@@ -30,6 +30,7 @@ type Item = {
   difficulty: string;
   questionCategory: string;
   certificationType?: string;
+  explanation?: string;
 };
 
 const now = "2026-12-01T09:00:00.000Z";
@@ -312,6 +313,7 @@ function toAdminItem(item: Item, workbookId: string) {
     hint: item.hint,
     difficulty: item.difficulty,
     questionCategory: item.questionCategory,
+    explanation: item.explanation ?? "",
   };
 }
 
@@ -753,6 +755,7 @@ function route(
       hint: String(body.hint ?? ""),
       difficulty: String(body.difficulty ?? ""),
       questionCategory: String(body.questionCategory ?? ""),
+      explanation: String(body.explanation ?? ""),
     };
     items[workbookId] = [...list, created].sort((a, b) => a.questionNumber - b.questionNumber);
     return { status: 200, data: toAdminItem(created, workbookId) };
@@ -770,6 +773,7 @@ function route(
             hint: String(body.hint ?? item.hint),
             difficulty: String(body.difficulty ?? item.difficulty),
             questionCategory: String(body.questionCategory ?? item.questionCategory),
+            explanation: String(body.explanation ?? item.explanation ?? ""),
           }
         : item,
     );
@@ -800,7 +804,13 @@ function route(
           }
         : wb,
     );
-    return { status: 200, data: workbooks.find((wb) => wb.id === workbookId) };
+    const updated = workbooks.find((wb) => wb.id === workbookId);
+    return {
+      status: 200,
+      data: updated
+        ? { ...updated, embeddingPending: body.status === "published" ? true : undefined }
+        : updated,
+    };
   }
   if (adminWb && method === "delete") {
     workbooks = workbooks.filter((wb) => wb.id !== adminWb[1]);

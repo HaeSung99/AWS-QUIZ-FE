@@ -1,5 +1,7 @@
 "use client";
 
+import { Modal } from "@/components/modal";
+import { RetryButton } from "@/components/retry-button";
 import { WorkbookReviewItems } from "@/components/workbook-review-items";
 import {
   getApiErrorMessage,
@@ -16,7 +18,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 export function LearningSection({ profile }: { profile: UserProfile }) {
   const [learningStats, setLearningStats] = useState<LearningStats | null>(null);
+  const [statsError, setStatsError] = useState("");
   const [extrasLoading, setExtrasLoading] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [publicWorkbooks, setPublicWorkbooks] = useState<WorkbookBrief[]>([]);
   const [crowdAccuracy, setCrowdAccuracy] = useState<Record<string, WorkbookAccuracy>>({});
   const [reviewWorkbookId, setReviewWorkbookId] = useState<string | null>(null);
@@ -29,6 +33,7 @@ export function LearningSection({ profile }: { profile: UserProfile }) {
     let cancelled = false;
     void (async () => {
       setExtrasLoading(true);
+      setStatsError("");
       try {
         const [statsRes, wbRes, accRes] = await Promise.all([
           userApi.getLearningStats(),
@@ -49,14 +54,10 @@ export function LearningSection({ profile }: { profile: UserProfile }) {
         const accMap: Record<string, WorkbookAccuracy> = {};
         for (const row of Array.isArray(accRes) ? accRes : []) accMap[row.workbookId] = row;
         setCrowdAccuracy(accMap);
-      } catch {
+      } catch (error) {
         if (!cancelled) {
-          setLearningStats({
-            overall: { totalCount: 0, correctCount: 0, accuracy: null },
-            workbooks: [],
-          });
-          setPublicWorkbooks([]);
-          setCrowdAccuracy({});
+          setLearningStats(null);
+          setStatsError(getApiErrorMessage(error, "학습 기록을 불러오지 못했습니다."));
         }
       } finally {
         if (!cancelled) setExtrasLoading(false);
@@ -65,7 +66,7 @@ export function LearningSection({ profile }: { profile: UserProfile }) {
     return () => {
       cancelled = true;
     };
-  }, [profile.id]);
+  }, [profile.id, reloadKey]);
 
   const solvedRows = useMemo(() => {
     const ids = [...new Set(profile.solvedWorkbookIds ?? [])];
@@ -118,18 +119,14 @@ export function LearningSection({ profile }: { profile: UserProfile }) {
     }
   }, []);
 
-  useEffect(() => {
-    if (!reviewWorkbookId) return undefined;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeReviewModal();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [reviewWorkbookId, closeReviewModal]);
-
   return (
     <>
-      {learningStats ? (
+      {statsError ? (
+        <div className="rounded-2xl border border-danger/40 bg-danger-soft p-5 text-sm text-fg shadow-card">
+          <p>{statsError}</p>
+          <RetryButton onRetry={() => setReloadKey((value) => value + 1)} />
+        </div>
+      ) : learningStats ? (
         <section className="rounded-2xl border border-border-default bg-surface p-5 shadow-card">
           <h2 className="text-lg font-semibold text-fg">나의 학습 현황</h2>
           <p className="mt-1 text-sm text-fg-muted">
@@ -161,7 +158,7 @@ export function LearningSection({ profile }: { profile: UserProfile }) {
               </p>
             </div>
           </div>
-          <p className="mt-3 text-[11px] text-fg-subtle">
+          <p className="mt-3 text-xs text-fg-subtle">
             카테고리·추천 모드처럼 문제집이 아닌 풀이도 모두 포함됩니다. 같은 문항을 여러 번 풀면 그만큼
             응답 수가 증가합니다.
           </p>
@@ -178,9 +175,17 @@ export function LearningSection({ profile }: { profile: UserProfile }) {
           완료한 문제집별로 참여자 전체 평균 정답률·내 최초 제출 정답률·재제출을 포함한 회차별 선택·정오답
           내역을 볼 수 있습니다.
         </p>
-        <p className="mt-2 text-[11px] text-fg-subtle">참여 통계 평균은 일반 회원 최초 제출만 포함합니다.</p>
+        <p className="mt-2 text-xs text-fg-subtle">참여 통계 평균은 일반 회원 최초 제출만 포함합니다.</p>
         <ul className="mt-4 flex flex-col gap-3">
-          {solvedRows.length === 0 ? (
+          {statsError ? (
+            <li className="rounded-xl border border-dashed border-border-strong px-3 py-6 text-center text-sm text-fg-subtle">
+              학습 기록을 불러오지 못해 문제집 목록을 표시하지 않습니다.
+            </li>
+          ) : extrasLoading ? (
+            <li className="rounded-xl border border-dashed border-border-strong px-3 py-6 text-center text-sm text-fg-subtle">
+              학습 기록을 불러오는 중입니다.
+            </li>
+          ) : solvedRows.length === 0 ? (
             <li className="rounded-xl border border-dashed border-border-strong px-3 py-6 text-center text-sm text-fg-subtle">
               아직 완료한 문제집이 없습니다. 홈에서 문제집을 풀고 제출하면 이곳에 표시됩니다.
             </li>
@@ -190,12 +195,12 @@ export function LearningSection({ profile }: { profile: UserProfile }) {
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div className="min-w-0 flex-1">
                     {row.certificationType ? (
-                      <span className="rounded-full border border-border-default bg-surface px-2 py-0.5 text-[10px] text-fg-muted">
+                      <span className="rounded-full border border-border-default bg-surface px-2 py-0.5 text-xs text-fg-muted">
                         {row.certificationType}
                       </span>
                     ) : null}
                     <p className="mt-2 text-sm font-semibold text-fg">{row.title}</p>
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-fg-subtle">
+                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-fg-subtle">
                       <span>
                         전체 평균 정답률{" "}
                         {typeof row.crowd?.accuracy === "number"
@@ -224,23 +229,16 @@ export function LearningSection({ profile }: { profile: UserProfile }) {
         </ul>
       </section>
 
-      {reviewWorkbookId ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-overlay px-3 py-6">
-          <button
-            type="button"
-            aria-label="배경을 눌러 닫기"
-            className="absolute inset-0 cursor-default bg-transparent"
-            onClick={() => closeReviewModal()}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            className="relative z-10 flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border-default bg-surface shadow-elevated"
-          >
+      <Modal
+        open={Boolean(reviewWorkbookId)}
+        onClose={closeReviewModal}
+        titleId="review-dialog-title"
+        className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-border-default bg-surface shadow-elevated"
+      >
             <div className="flex items-start justify-between gap-3 border-b border-border-default px-4 py-3">
-              <h3 className="truncate text-base font-semibold text-fg">
+              <h2 id="review-dialog-title" className="truncate text-base font-semibold text-fg">
                 채점 상세 · {reviewData?.title || reviewWorkbookId}
-              </h3>
+              </h2>
               <button
                 type="button"
                 onClick={() => closeReviewModal()}
@@ -279,9 +277,7 @@ export function LearningSection({ profile }: { profile: UserProfile }) {
                 </>
               )}
             </div>
-          </div>
-        </div>
-      ) : null}
+      </Modal>
     </>
   );
 }

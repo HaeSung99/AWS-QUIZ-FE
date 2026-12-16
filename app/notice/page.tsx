@@ -1,6 +1,8 @@
+import { fetchNoticesForServer } from "@/lib/api";
+import { RefreshButton } from "@/components/retry-button";
+import { SITE_ORIGIN } from "@/lib/seo";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { SITE_ORIGIN } from "@/lib/seo";
 
 export const metadata: Metadata = {
   title: "공지사항",
@@ -9,11 +11,9 @@ export const metadata: Metadata = {
   alternates: { canonical: `${SITE_ORIGIN}/notice` },
 };
 
-import { fetchNoticesForServer } from "@/lib/api";
-
 export default async function NoticePage() {
-  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
-  const items = apiBaseUrl ? await fetchNoticesForServer(apiBaseUrl) : [];
+  const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+  const notices = await fetchNoticesForServer(apiBaseUrl);
 
   return (
     <main className="flex flex-1 flex-col bg-canvas px-4 py-8 text-fg">
@@ -27,13 +27,18 @@ export default async function NoticePage() {
             ← 메인으로
           </Link>
         </div>
-        {items.length === 0 ? (
+        {!notices.ok ? (
+          <div className="rounded-lg border border-danger/40 bg-danger-soft px-4 py-8 text-center text-sm text-fg">
+            <p>{notices.error}</p>
+            <RefreshButton />
+          </div>
+        ) : notices.data.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border-strong px-4 py-8 text-center text-sm text-fg-subtle">
             등록된 공지가 없습니다.
           </div>
         ) : (
           <ul className="flex flex-col gap-3">
-            {items.map((item) => (
+            {notices.data.map((item) => (
               <li
                 key={item.id}
                 className="rounded-lg border border-border-default bg-surface px-4 py-3 shadow-card"

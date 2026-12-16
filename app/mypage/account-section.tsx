@@ -10,6 +10,7 @@ import {
   certificationSelectValue,
   normalizeCertificationCode,
 } from "@/lib/certifications";
+import { PASSWORD_MIN_LENGTH, PASSWORD_RULE_TEXT, isPasswordLongEnough } from "@/lib/password";
 import { FormEvent, useState } from "react";
 
 const fieldClass =
@@ -67,6 +68,10 @@ export function AccountSection({
     onError("");
     if (!isApiConfigured()) {
       onError("로그인이 필요합니다.");
+      return;
+    }
+    if (!isPasswordLongEnough(newPassword)) {
+      onError(PASSWORD_RULE_TEXT);
       return;
     }
     setPasswordSaving(true);
@@ -134,11 +139,12 @@ export function AccountSection({
             value={newPassword}
             onChange={setNewPassword}
             autoComplete="new-password"
-            placeholder="새 비밀번호(6자 이상)"
-            minLength={6}
+            placeholder="새 비밀번호"
+            minLength={PASSWORD_MIN_LENGTH}
             required
             inputClassName={fieldClass}
           />
+          <p className="text-xs text-fg-muted">{PASSWORD_RULE_TEXT}</p>
         </div>
         <button
           type="submit"

@@ -2,6 +2,7 @@
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { showToast } from "@/components/toast";
+import { saveFeedback } from "@/lib/save-feedback";
 import {
   adminApi,
   getApiErrorMessage,
@@ -46,6 +47,7 @@ export function QuestionForm({
   const [choiceValues, setChoiceValues] = useState<string[]>(emptyChoices);
   const [answerNumber, setAnswerNumber] = useState("");
   const [hint, setHint] = useState("");
+  const [explanation, setExplanation] = useState("");
   const [difficulty, setDifficulty] = useState("");
   const [questionCategory, setQuestionCategory] = useState("");
   const [editingItemId, setEditingItemId] = useState("");
@@ -67,6 +69,7 @@ export function QuestionForm({
     setChoiceValues([...emptyChoices]);
     setAnswerNumber("");
     setHint("");
+    setExplanation("");
     if (!keepMetadata) {
       setDifficulty("");
       setQuestionCategory("");
@@ -104,6 +107,7 @@ export function QuestionForm({
     setChoiceValues([...emptyChoices]);
     setAnswerNumber("");
     setHint("");
+    setExplanation("");
     setDifficulty("");
     setQuestionCategory("");
     setEditingItemId("");
@@ -123,6 +127,7 @@ export function QuestionForm({
           choiceCount?: number;
           answerNumber?: string;
           hint?: string;
+          explanation?: string;
           difficulty?: string;
           questionCategory?: string;
         };
@@ -133,6 +138,7 @@ export function QuestionForm({
         }
         if (draft.answerNumber) setAnswerNumber(draft.answerNumber);
         if (draft.hint) setHint(draft.hint);
+        if (draft.explanation) setExplanation(draft.explanation);
         if (draft.difficulty) setDifficulty(draft.difficulty);
         if (draft.questionCategory) setQuestionCategory(draft.questionCategory);
       }
@@ -161,6 +167,7 @@ export function QuestionForm({
           choiceCount,
           answerNumber,
           hint,
+          explanation,
           difficulty,
           questionCategory,
         }),
@@ -176,6 +183,7 @@ export function QuestionForm({
     choiceCount,
     answerNumber,
     hint,
+    explanation,
     difficulty,
     questionCategory,
   ]);
@@ -291,15 +299,18 @@ export function QuestionForm({
         choices,
         answer: choices[answerIndex],
         hint,
+        explanation: explanation.trim(),
         difficulty,
         questionCategory: trimmedQuestionCategory,
       };
       if (editingItemId) {
-        await adminApi.updateWorkbookItem(workbook.id, editingItemId, payload);
-        showToast("문제 수정 완료", "success");
+        const saved = await adminApi.updateWorkbookItem(workbook.id, editingItemId, payload);
+        const feedback = saveFeedback(saved.embeddingPending, "문제 수정 완료");
+        showToast(feedback.message, feedback.tone);
       } else {
-        await adminApi.createWorkbookItem(workbook.id, payload);
-        showToast("문제 생성 완료", "success");
+        const saved = await adminApi.createWorkbookItem(workbook.id, payload);
+        const feedback = saveFeedback(saved.embeddingPending, "문제 생성 완료");
+        showToast(feedback.message, feedback.tone);
       }
       resetItemForm(true);
       localStorage.removeItem(`aws-quiz-item-draft:${workbook.id}`);
@@ -410,7 +421,7 @@ export function QuestionForm({
             <button
               type="button"
               onClick={onClear}
-              className="cursor-pointer rounded border border-border-strong px-2 py-1 text-[11px] text-fg hover:bg-surface-hover"
+              className="cursor-pointer rounded border border-border-strong px-2 py-1 text-xs text-fg hover:bg-surface-hover"
             >
               선택 해제
             </button>
@@ -429,21 +440,23 @@ export function QuestionForm({
               돌아갑니다.
             </div>
           ) : (
-            <p className="mt-3 text-[11px] text-fg-subtle">
+            <p className="mt-3 text-xs text-fg-subtle">
               초안은 이 브라우저에 자동 저장됩니다. Ctrl+Enter 또는 Ctrl+S로 저장, 입력란 밖에서는
               1–8로 정답을 고릅니다.
             </p>
           )}
           <form id="quiz-item-form" noValidate onSubmit={onSaveItem} className="mt-3 grid gap-2 md:grid-cols-2">
-            <input
-              type="number"
-              min={1}
-              value={questionNumber}
-              readOnly
-              placeholder="문제 번호(자동)"
-              className="rounded-lg border border-border-default bg-surface px-3 py-2 text-sm text-fg-muted"
-              required
-            />
+            <label className="flex flex-col gap-1 text-xs font-medium text-fg">
+              문제 번호
+              <input
+                type="number"
+                min={1}
+                value={questionNumber}
+                readOnly
+                className="rounded-lg border border-border-default bg-surface px-3 py-2 text-fg-muted"
+                required
+              />
+            </label>
             <div className="flex flex-col gap-2">
               <label className="text-xs font-medium text-fg" htmlFor="question-category">
                 문제 종류
@@ -483,7 +496,7 @@ export function QuestionForm({
                       key={category}
                       type="button"
                       onClick={() => setQuestionCategory(category)}
-                      className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${
+                      className={`rounded-full px-2.5 py-1 text-xs font-medium ${
                         questionCategory === category ? "bg-ai text-white" : "bg-ai-soft text-ai"
                       }`}
                     >
@@ -512,10 +525,10 @@ export function QuestionForm({
                       <span className="font-semibold">
                         {index + 1}. {item.category}
                       </span>
-                      <span className="mt-1 block text-[11px] text-fg-muted">
+                      <span className="mt-1 block text-xs text-fg-muted">
                         점수 {(item.score * 100).toFixed(1)}점 · 유사 문제 {item.similarQuestionCount ?? 0}개
                       </span>
-                      <span className="mt-1 block text-[11px] text-fg-subtle">
+                      <span className="mt-1 block text-xs text-fg-subtle">
                         최고 {((item.maxSimilarity ?? 0) * 100).toFixed(1)}% / 평균{" "}
                         {((item.averageSimilarity ?? 0) * 100).toFixed(1)}%
                       </span>
@@ -573,11 +586,13 @@ export function QuestionForm({
                         checked={answerNumber === String(idx + 1)}
                         onChange={(e) => setAnswerNumber(e.target.value)}
                         className="sr-only"
+                        aria-label={`${idx + 1}번을 정답으로 선택`}
                       />
                       <span className="text-xs font-semibold">{idx + 1}</span>
                     </label>
                     <input
                       type="text"
+                      aria-label={`${idx + 1}번 보기`}
                       value={choiceValues[idx] ?? ""}
                       onChange={(e) => {
                         const value = e.target.value;
@@ -597,13 +612,14 @@ export function QuestionForm({
                       disabled={choiceCount <= 2}
                       className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border-default text-fg-muted transition hover:border-danger hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-30"
                       title="보기 삭제"
+                      aria-label={`${idx + 1}번 보기 삭제`}
                     >
                       ×
                     </button>
                   </div>
                 ))}
               </div>
-              <p className="mt-2 text-[11px] text-fg-subtle">
+              <p className="mt-2 text-xs text-fg-subtle">
                 번호를 클릭하면 정답으로 선택됩니다.{" "}
                 {answerNumber ? `현재 정답: ${answerNumber}번` : "정답을 선택해주세요."}
               </p>
@@ -638,6 +654,16 @@ export function QuestionForm({
               onChange={(e) => setHint(e.target.value)}
               placeholder="힌트 (선택)"
               className="md:col-span-2 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
+            />
+            <label className="md:col-span-2 text-xs font-medium text-fg" htmlFor="question-explanation">
+              해설 (선택)
+            </label>
+            <textarea
+              id="question-explanation"
+              value={explanation}
+              onChange={(e) => setExplanation(e.target.value)}
+              placeholder="채점 후 보여줄 해설"
+              className="md:col-span-2 min-h-20 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
             />
             <button
               type="submit"
@@ -704,11 +730,12 @@ export function QuestionForm({
                       const foundIdx = item.choices.findIndex((choice) => choice === item.answer);
                       setAnswerNumber(foundIdx >= 0 ? String(foundIdx + 1) : "");
                       setHint(item.hint ?? "");
+                      setExplanation(item.explanation ?? "");
                       setDifficulty(item.difficulty);
                       setQuestionCategory(item.questionCategory);
                       setCategoryRecommendations([]);
                     }}
-                    className="cursor-pointer rounded border border-border-strong px-2 py-1 text-[11px] text-fg hover:bg-surface-hover"
+                    className="cursor-pointer rounded border border-border-strong px-2 py-1 text-xs text-fg hover:bg-surface-hover"
                   >
                     이 문제 수정
                   </button>
@@ -721,7 +748,7 @@ export function QuestionForm({
                         message: `${item.questionNumber}번 문제를 정말 삭제하시겠습니까?`,
                       })
                     }
-                    className="cursor-pointer rounded bg-danger/20 px-2 py-1 text-[11px] text-danger hover:bg-danger/30"
+                    className="cursor-pointer rounded bg-danger/20 px-2 py-1 text-xs text-danger hover:bg-danger/30"
                   >
                     삭제
                   </button>
