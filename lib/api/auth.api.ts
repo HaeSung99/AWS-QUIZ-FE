@@ -1,6 +1,5 @@
 import type { AuthTokenResponse } from "@/lib/auth-client";
 import { api } from "@/lib/api-client";
-import { fetchRefreshToken } from "./auth-refresh";
 import type { EmailCodeResponse, EmailVerifyResponse, UserProfile } from "./types";
 
 export const authApi = {
@@ -23,10 +22,6 @@ export const authApi = {
 
   me() {
     return api.get<{ user: UserProfile }>("/auth/me").then((r) => r.data);
-  },
-
-  refresh(refreshToken: string) {
-    return fetchRefreshToken(refreshToken);
   },
 
   sendEmailCode(email: string) {

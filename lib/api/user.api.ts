@@ -1,8 +1,10 @@
 import { api } from "@/lib/api-client";
+import { toQuizQuestions } from "@/lib/quiz-question";
 import type {
   LearningStats,
-  QuestionAttemptPayload,
-  QuizQuestion,
+  QuizAnswerInput,
+  QuizGradeResponse,
+  QuizMode,
   WeakCategory,
   WeaknessComment,
   WorkbookReview,
@@ -27,23 +29,24 @@ export const userApi = {
 
   getDailyQuestions(limit = 5) {
     return api
-      .get<QuizQuestion[]>(`/auth/me/daily-questions?limit=${limit}`)
-      .then((r) => r.data);
+      .get(`/auth/me/daily-questions?limit=${limit}`)
+      .then((r) => toQuizQuestions(r.data));
   },
 
   getRecommendedQuestions(limit = 20) {
     return api
-      .get<QuizQuestion[]>(`/auth/me/recommended-questions?limit=${limit}`)
-      .then((r) => r.data);
+      .get(`/auth/me/recommended-questions?limit=${limit}`)
+      .then((r) => toQuizQuestions(r.data));
   },
 
   recordWorkbookAttempt(body: {
     workbookId?: string;
-    correctCount: number;
-    totalCount: number;
-    questionAttempts: QuestionAttemptPayload[];
+    mode?: QuizMode;
+    answers: QuizAnswerInput[];
   }) {
-    return api.post<void>("/auth/me/workbook-attempts", body);
+    return api
+      .post<QuizGradeResponse>("/auth/me/workbook-attempts", body)
+      .then((r) => r.data);
   },
 
   markWorkbookSolved(workbookId: string) {

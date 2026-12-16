@@ -96,6 +96,11 @@ export function WorkbookReviewItems({
             {item.selectedAnswer === null && (
               <p className="mt-2 text-xs text-warning">미응답 (오답 처리)</p>
             )}
+            {item.explanation ? (
+              <p className="mt-3 rounded-lg border border-border-default bg-surface px-3 py-2 text-xs leading-relaxed text-fg-muted">
+                해설: {item.explanation}
+              </p>
+            ) : null}
           </li>
         );
       })}

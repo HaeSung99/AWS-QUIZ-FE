@@ -1,79 +1,16 @@
 "use client";
 
-import {
-  AUTH_STORAGE_CHANGED_EVENT,
-  clearClientAuthStorage,
-  getAccessToken,
-  getRefreshToken,
-} from "@/lib/auth-client";
-import { authApi } from "@/lib/api";
+import { clearClientAuthStorage, getAccessToken, getRefreshToken } from "@/lib/auth-client";
+import { authApi, isApiConfigured } from "@/lib/api";
+import { useAuthSnapshot } from "@/lib/use-auth";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
-import { useSyncExternalStore } from "react";
-
-const ACCESS_TOKEN_KEY = process.env.NEXT_PUBLIC_AUTH_TOKEN_KEY;
-const AUTH_USER_KEY = process.env.NEXT_PUBLIC_AUTH_USER_KEY;
-import { isApiConfigured } from "@/lib/api";
-type AuthSnapshot = { isLoggedIn: boolean; isAdmin: boolean };
-const LOGGED_OUT_SNAPSHOT: AuthSnapshot = { isLoggedIn: false, isAdmin: false };
-let cachedSnapshotKey = "";
-let cachedSnapshot: AuthSnapshot = LOGGED_OUT_SNAPSHOT;
-
-function getClientSnapshot(): AuthSnapshot {
-  if (typeof window === "undefined" || !ACCESS_TOKEN_KEY || !AUTH_USER_KEY) {
-    return LOGGED_OUT_SNAPSHOT;
-  }
-
-  const token = localStorage.getItem(ACCESS_TOKEN_KEY);
-  const refreshToken = getRefreshToken();
-  const userRaw = localStorage.getItem(AUTH_USER_KEY);
-  let isAdmin = false;
-
-  if (userRaw) {
-    try {
-      isAdmin = JSON.parse(userRaw)?.role === "admin";
-    } catch {
-      isAdmin = false;
-    }
-  }
-
-  const snapshotKey = `${token ?? ""}|${refreshToken ?? ""}|${isAdmin ? "admin" : "user"}`;
-  if (snapshotKey === cachedSnapshotKey) {
-    return cachedSnapshot;
-  }
-
-  cachedSnapshotKey = snapshotKey;
-  cachedSnapshot = { isLoggedIn: Boolean(token || refreshToken), isAdmin };
-  return cachedSnapshot;
-}
-
-function subscribeToAuthStore(onStoreChange: () => void) {
-  if (typeof window === "undefined") {
-    return () => {};
-  }
-
-  window.addEventListener("storage", onStoreChange);
-  window.addEventListener(AUTH_STORAGE_CHANGED_EVENT, onStoreChange);
-  return () => {
-    window.removeEventListener("storage", onStoreChange);
-    window.removeEventListener(AUTH_STORAGE_CHANGED_EVENT, onStoreChange);
-  };
-}
+import { useRouter } from "next/navigation";
 
 export function HeaderAuth() {
   const router = useRouter();
-  usePathname();
-
-  const { isLoggedIn, isAdmin } = useSyncExternalStore(
-    subscribeToAuthStore,
-    getClientSnapshot,
-    () => LOGGED_OUT_SNAPSHOT,
-  );
+  const { isLoggedIn, isAdmin } = useAuthSnapshot();
 
   const handleLogout = () => {
-    if (!ACCESS_TOKEN_KEY || !AUTH_USER_KEY) {
-      return;
-    }
     void (async () => {
       if (isApiConfigured() && (getAccessToken() || getRefreshToken())) {
         try {

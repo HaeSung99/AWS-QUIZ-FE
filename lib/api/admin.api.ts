@@ -71,7 +71,6 @@ export const adminApi = {
   createWorkbookItem(
     workbookId: string,
     body: {
-      questionNumber: number;
       questionDescription: string;
       choices: string[];
       answer: string;
@@ -89,7 +88,6 @@ export const adminApi = {
     workbookId: string,
     itemId: string,
     body: {
-      questionNumber: number;
       questionDescription: string;
       choices: string[];
       answer: string;

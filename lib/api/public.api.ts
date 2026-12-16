@@ -1,6 +1,12 @@
 import { api } from "@/lib/api-client";
-import { isMockApiEnabled } from "@/lib/mock/enabled";
-import type { Notice, QuizQuestion, Workbook, WorkbookAccuracy } from "./types";
+import { toQuizQuestions } from "@/lib/quiz-question";
+import type {
+  Notice,
+  QuizAnswerInput,
+  QuizGradeResponse,
+  Workbook,
+  WorkbookAccuracy,
+} from "./types";
 
 export const publicApi = {
   getNotices() {
@@ -17,15 +23,21 @@ export const publicApi = {
 
   getWorkbookItems(workbookId: string) {
     return api
-      .get<QuizQuestion[]>(`/public/workbooks/${workbookId}/items`)
-      .then((r) => r.data);
+      .get(`/public/workbooks/${workbookId}/items`)
+      .then((r) => toQuizQuestions(r.data));
   },
 
   getQuestionsByCategory(category: string, limit = 20) {
     return api
-      .get<QuizQuestion[]>(
+      .get(
         `/public/questions/by-category?category=${encodeURIComponent(category)}&limit=${limit}`,
       )
+      .then((r) => toQuizQuestions(r.data));
+  },
+
+  gradeQuiz(answers: QuizAnswerInput[]) {
+    return api
+      .post<QuizGradeResponse>("/public/quiz/grade", { answers })
       .then((r) => r.data);
   },
 
@@ -38,32 +50,43 @@ export const publicApi = {
   },
 };
 
-/** SSR용 — axios 인터셉터 없이 공지 목록 조회 */
-export async function fetchNoticesForServer(baseUrl: string): Promise<Notice[]> {
-  if (isMockApiEnabled()) {
-    return [
-      {
-        id: "n1",
-        title: "12월 모의고사 오픈",
-        body: "SAA-C03 핵심 시나리오 20제가 게시되었습니다. 약점 유형은 마이페이지에서 확인할 수 있습니다.",
-        pinned: true,
-        createdAt: "2026-12-01T01:00:00.000Z",
-      },
-      {
-        id: "n2",
-        title: "점검 안내",
-        body: "매주 화요일 02:00–02:30 통계 집계가 잠시 지연될 수 있습니다.",
-        pinned: false,
-        createdAt: "2026-11-20T01:00:00.000Z",
-      },
-    ];
-  }
+async function fetchJsonArray<T>(url: string): Promise<T[]> {
   try {
-    const res = await fetch(`${baseUrl}/public/notices`, { cache: "no-store" });
+    const res = await fetch(url, { cache: "no-store" });
     if (!res.ok) return [];
     const data = (await res.json()) as unknown;
-    return Array.isArray(data) ? (data as Notice[]) : [];
+    return Array.isArray(data) ? (data as T[]) : [];
   } catch {
     return [];
   }
+}
+
+/** SSR용 — axios 인터셉터 없이 공지 목록 조회 */
+export async function fetchNoticesForServer(baseUrl: string): Promise<Notice[]> {
+  if (process.env.NEXT_PUBLIC_MOCK_API === "true") {
+    const { getMockNotices } = await import("@/lib/mock/handle");
+    return getMockNotices();
+  }
+  if (!baseUrl) return [];
+  return fetchJsonArray<Notice>(`${baseUrl}/public/notices`);
+}
+
+export async function fetchWorkbooksForServer(baseUrl: string): Promise<Workbook[]> {
+  if (process.env.NEXT_PUBLIC_MOCK_API === "true") {
+    const { getMockPublicWorkbooks } = await import("@/lib/mock/handle");
+    return getMockPublicWorkbooks();
+  }
+  if (!baseUrl) return [];
+  return fetchJsonArray<Workbook>(`${baseUrl}/public/workbooks`);
+}
+
+export async function fetchWorkbookAccuracyForServer(
+  baseUrl: string,
+): Promise<WorkbookAccuracy[]> {
+  if (process.env.NEXT_PUBLIC_MOCK_API === "true") {
+    const { getMockWorkbookAccuracy } = await import("@/lib/mock/handle");
+    return getMockWorkbookAccuracy();
+  }
+  if (!baseUrl) return [];
+  return fetchJsonArray<WorkbookAccuracy>(`${baseUrl}/public/workbooks/accuracy`);
 }
