@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap");
 @import "tailwindcss";
 
 /**
@@ -15,7 +14,7 @@ html {
    DESIGN TOKENS — Warm Light Theme (Default)
    ============================================ */
 :root {
-  --font-noto-sans-kr: "Noto Sans KR", ui-sans-serif, system-ui, sans-serif;
+  --font-noto-sans-kr: var(--font-noto), "Apple SD Gothic Neo", "Malgun Gothic", "WenQuanYi Micro Hei", sans-serif;
 
   /* Page/surface backgrounds */
   --bg: #fbf7f1;
@@ -31,7 +30,7 @@ html {
   /* Text */
   --text: #2b2723;
   --text-muted: #6e6259;
-  --text-subtle: #7a6e64;
+  --text-subtle: #64584e;
 
   /* Primary (warm amber/terracotta) */
   --primary: #b45309;
@@ -86,7 +85,7 @@ html {
 
   --text: #f2ebe2;
   --text-muted: #b9ada1;
-  --text-subtle: #9c9086;
+  --text-subtle: #c4b8ac;
 
   --primary: #e9a35e;
   --primary-hover: #f0b57a;
@@ -179,6 +178,13 @@ body {
   font-family: var(--font-noto-sans-kr);
   background-color: var(--bg);
   color: var(--text);
+}
+
+/* iOS가 16px 미만 입력에 포커스하면 화면을 확대합니다. */
+input,
+select,
+textarea {
+  font-size: 1rem;
 }
 
 /* Focus visible styles */

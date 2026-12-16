@@ -1,6 +1,9 @@
 "use client";
 
+import { Modal } from "@/components/modal";
 import type { QuizQuestion } from "@/lib/api";
+import { quizKeyCommand } from "@/lib/quiz-keys";
+import { countsTowardStats, submitStatsNotice } from "@/lib/submit-notice";
 import { useCallback, useEffect } from "react";
 
 type QuestionInfoReveal = {
@@ -25,6 +28,8 @@ export function QuizPlayer({
   isRecommendedMode,
   isCategoryMode,
   category,
+  isLoggedIn,
+  isAdmin,
   submitConfirmOpen,
   isSubmitting,
   onSelectIndex,
@@ -43,6 +48,8 @@ export function QuizPlayer({
   isRecommendedMode: boolean;
   isCategoryMode: boolean;
   category: string;
+  isLoggedIn: boolean;
+  isAdmin: boolean;
   submitConfirmOpen: boolean;
   isSubmitting: boolean;
   onSelectIndex: (index: number) => void;
@@ -60,18 +67,19 @@ export function QuizPlayer({
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
-      if (submitConfirmOpen || !currentQuestion) return;
-      if (e.key === "ArrowLeft" && currentIndex > 0) {
-        onSelectIndex(Math.max(0, currentIndex - 1));
-        return;
-      }
-      if (e.key === "ArrowRight" && currentIndex < questions.length - 1) {
-        onSelectIndex(Math.min(questions.length - 1, currentIndex + 1));
-        return;
-      }
-      const num = parseInt(e.key, 10);
-      if (num >= 1 && num <= (currentQuestion.choices?.length ?? 0)) {
-        const choice = currentQuestion.choices[num - 1];
+      const target = e.target;
+      if (target instanceof HTMLElement && target.closest("input, textarea, select")) return;
+      const command = quizKeyCommand(e.key, {
+        confirmOpen: submitConfirmOpen,
+        index: currentIndex,
+        total: questions.length,
+        choiceCount: currentQuestion?.choices.length ?? 0,
+      });
+      if (!command || !currentQuestion) return;
+      if (command.type === "prev") onSelectIndex(currentIndex - 1);
+      if (command.type === "next") onSelectIndex(currentIndex + 1);
+      if (command.type === "select") {
+        const choice = currentQuestion.choices[command.index];
         if (choice) onAnswer(currentQuestion.id, choice);
       }
     },
@@ -83,16 +91,10 @@ export function QuizPlayer({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [handleKeyDown]);
 
-  useEffect(() => {
-    if (!submitConfirmOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isSubmitting) onCloseConfirm();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [submitConfirmOpen, isSubmitting, onCloseConfirm]);
-
   if (!currentQuestion) return null;
+
+  const statsNotice = submitStatsNotice({ isLoggedIn, isAdmin });
+  const showStatsDetail = countsTowardStats({ isLoggedIn, isAdmin });
 
   return (
     <div className="rounded-lg border border-border-default bg-surface p-6 shadow-card">
@@ -140,23 +142,27 @@ export function QuizPlayer({
         })}
       </div>
 
-      <h1 className="mt-1 text-lg font-semibold">{currentQuestion.questionNumber}번.</h1>
-      <p className="mt-2 text-base font-normal leading-relaxed text-fg">
-        {currentQuestion.questionDescription}
-      </p>
+      <section aria-labelledby="quiz-question-heading quiz-question-body">
+        <h1 id="quiz-question-heading" className="mt-1 text-lg font-semibold">
+          {currentQuestion.questionNumber}번
+        </h1>
+        <p id="quiz-question-body" className="mt-2 text-base font-normal leading-relaxed text-fg">
+          {currentQuestion.questionDescription}
+        </p>
+      </section>
 
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         <button
           type="button"
           onClick={() => onToggleReveal(currentQuestion.id, "difficulty")}
-          className="cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-[11px] text-fg-muted transition hover:bg-surface-hover"
+          className="cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-xs text-fg-muted transition hover:bg-surface-hover"
         >
           {currentInfoReveal.difficulty ? "난이도 숨기기" : "난이도 보기"}
         </button>
         <button
           type="button"
           onClick={() => onToggleReveal(currentQuestion.id, "category")}
-          className="cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-[11px] text-fg-muted transition hover:bg-surface-hover"
+          className="cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-xs text-fg-muted transition hover:bg-surface-hover"
         >
           {currentInfoReveal.category ? "유형 숨기기" : "유형 보기"}
         </button>
@@ -212,7 +218,7 @@ export function QuizPlayer({
         <button
           type="button"
           onClick={() => onToggleReveal(currentQuestion.id, "hint")}
-          className="cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-[11px] text-fg-muted transition hover:bg-surface-hover"
+          className="cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-xs text-fg-muted transition hover:bg-surface-hover"
         >
           {currentInfoReveal.hint ? "힌트 숨기기" : "힌트 보기"}
         </button>
@@ -224,60 +230,54 @@ export function QuizPlayer({
       ) : null}
       {message ? <p className="mt-2 text-sm text-warning">{message}</p> : null}
 
-      {submitConfirmOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-overlay p-4"
-          role="presentation"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !isSubmitting) onCloseConfirm();
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="submit-confirm-title"
-            className="w-full max-w-md rounded-xl border border-border-default bg-surface p-5 shadow-elevated"
+      <Modal
+        open={submitConfirmOpen}
+        onClose={() => {
+          if (!isSubmitting) onCloseConfirm();
+        }}
+        titleId="submit-confirm-title"
+        className="w-full max-w-md rounded-xl border border-border-default bg-surface p-5 shadow-elevated"
+      >
+        <h2 id="submit-confirm-title" className="text-lg font-semibold text-fg">
+          제출 확인
+        </h2>
+        <p className="mt-3 text-sm leading-relaxed text-fg-muted">
+          이대로 제출하시겠습니까? 제출 후에는 아래 채점 상세에서 문항별 정오답과 해설을 확인할 수
+          있습니다.
+        </p>
+        <p className="mt-3 rounded-lg border border-primary/40 bg-primary-soft px-3 py-2 text-sm font-medium text-primary-text">
+          {statsNotice}
+        </p>
+        {unansweredCount > 0 ? (
+          <p className="mt-3 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
+            아직 답하지 않은 문제가 {unansweredCount}개 있습니다. 미응답은 오답으로 채점됩니다.
+          </p>
+        ) : null}
+        {showStatsDetail ? (
+          <p className="mt-3 text-xs leading-relaxed text-fg-subtle">
+            문제집 통계(평균 정답률)에는 회원별 이 문제집의 최초 제출 점수만 집계됩니다. 같은 문제집을
+            다시 제출해도 정답률 통계는 바뀌지 않습니다.
+          </p>
+        ) : null}
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={onCloseConfirm}
+            className="cursor-pointer rounded-lg border border-border-strong bg-surface px-4 py-2 text-sm font-medium text-fg-muted transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <h2 id="submit-confirm-title" className="text-lg font-semibold text-fg">
-              제출 확인
-            </h2>
-            <p className="mt-3 text-sm leading-relaxed text-fg-muted">
-              이대로 제출하시겠습니까? 제출 후에는 아래 채점 상세에서 문항별 정오답과 해설을 확인할 수
-              있습니다.
-            </p>
-            <p className="mt-3 rounded-lg border border-primary/40 bg-primary-soft px-3 py-2 text-sm font-medium text-primary-text">
-              최초 제출만 정답률로 집계됩니다.
-            </p>
-            {unansweredCount > 0 ? (
-              <p className="mt-3 rounded-lg border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
-                아직 답하지 않은 문제가 {unansweredCount}개 있습니다. 미응답은 오답으로 채점됩니다.
-              </p>
-            ) : null}
-            <p className="mt-3 text-xs leading-relaxed text-fg-subtle">
-              문제집 통계(평균 정답률)에는 회원별 이 문제집의 최초 제출 점수만 집계됩니다. 같은 문제집을
-              다시 제출해도 정답률 통계는 바뀌지 않습니다.
-            </p>
-            <div className="mt-5 flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={onCloseConfirm}
-                className="cursor-pointer rounded-lg border border-border-strong bg-surface px-4 py-2 text-sm font-medium text-fg-muted transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                취소
-              </button>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={onSubmit}
-                className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                {isSubmitting ? "제출 중…" : "제출하기"}
-              </button>
-            </div>
-          </div>
+            취소
+          </button>
+          <button
+            type="button"
+            disabled={isSubmitting}
+            onClick={onSubmit}
+            className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-fg transition hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSubmitting ? "제출 중…" : "제출하기"}
+          </button>
         </div>
-      ) : null}
+      </Modal>
 
       <div className="mt-5 grid grid-cols-3 items-center gap-2">
         <div className="flex justify-start">
@@ -313,7 +313,7 @@ export function QuizPlayer({
           ) : null}
         </div>
       </div>
-      <p className="mt-4 text-center text-[10px] text-fg-subtle">
+      <p className="mt-4 text-center text-xs text-fg-subtle">
         단축키: 숫자 1~{currentQuestion.choices?.length ?? 5}로 보기 선택, ←/→로 이전/다음
       </p>
     </div>

@@ -71,7 +71,7 @@ export function DailyLineChartBlock({
     <section className="relative rounded-lg border border-border-default bg-surface p-4 shadow-card">
       <h2 className="text-sm font-semibold text-fg">{title}</h2>
       {showVisitorBreakdown && hoveredRow ? (
-        <div className="pointer-events-none absolute right-4 top-10 z-10 rounded-md border border-border-strong bg-surface px-3 py-2 text-[11px] shadow-xl">
+        <div className="pointer-events-none absolute right-4 top-10 z-10 rounded-md border border-border-strong bg-surface px-3 py-2 text-xs shadow-xl">
           <p className="font-semibold text-fg">{hoveredRow.date}</p>
           <p className="mt-1 text-fg-muted">전체 {hoveredRow.count}</p>
           <p className="text-success">인간 추정 {hoveredRow.human ?? 0}</p>
@@ -170,8 +170,15 @@ export function DailyLineChartBlock({
                   r="8"
                   fill="transparent"
                   stroke="transparent"
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`${row.date} 방문 상세`}
                   onMouseEnter={() => setHoveredRow(row)}
-                  onMouseLeave={() => setHoveredRow(null)}
+                  onMouseLeave={(event) => {
+                    if (document.activeElement !== event.currentTarget) setHoveredRow(null);
+                  }}
+                  onFocus={() => setHoveredRow(row)}
+                  onBlur={() => setHoveredRow(null)}
                 />
               );
             })}
@@ -221,13 +228,13 @@ export function MonthlyGridBlock({
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="text-sm font-semibold text-fg">{title}</h2>
         {periodStart && periodEnd ? (
-          <p className="text-[11px] text-fg-subtle">
+          <p className="text-xs text-fg-subtle">
             기간 {periodStart} ~ {periodEnd} ({list.length}개월)
           </p>
         ) : null}
       </div>
       {showVisitorBreakdown && hoveredRow ? (
-        <div className="pointer-events-none absolute right-4 top-10 z-10 rounded-md border border-border-strong bg-surface px-3 py-2 text-[11px] shadow-xl">
+        <div className="pointer-events-none absolute right-4 top-10 z-10 rounded-md border border-border-strong bg-surface px-3 py-2 text-xs shadow-xl">
           <p className="font-semibold text-fg">{formatMonthLabel(hoveredRow.month)}</p>
           <p className="mt-1 text-fg-muted">전체 {hoveredRow.count}</p>
           <p className="text-success">인간 추정 {hoveredRow.human ?? 0}</p>
@@ -237,16 +244,22 @@ export function MonthlyGridBlock({
       ) : null}
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {list.map((row) => (
-          <div
+          <button
             key={row.month}
-            className="rounded border border-border-default bg-surface-2 px-2 py-2 hover:bg-surface-hover"
+            type="button"
+            className="rounded border border-border-default bg-surface-2 px-2 py-2 text-left hover:bg-surface-hover focus-visible:border-primary"
+            aria-label={`${formatMonthLabel(row.month)} 방문 상세`}
             onMouseEnter={() => setHoveredRow(row)}
-            onMouseLeave={() => setHoveredRow(null)}
+            onMouseLeave={(event) => {
+              if (document.activeElement !== event.currentTarget) setHoveredRow(null);
+            }}
+            onFocus={() => setHoveredRow(row)}
+            onBlur={() => setHoveredRow(null)}
           >
-            <p className="text-[10px] text-fg-subtle">{formatMonthLabel(row.month)}</p>
-            <p className="mt-0.5 font-mono text-[11px] text-fg-muted">{row.month}</p>
+            <p className="text-xs text-fg-subtle">{formatMonthLabel(row.month)}</p>
+            <p className="mt-0.5 font-mono text-xs text-fg-muted">{row.month}</p>
             <p className="mt-1 text-sm font-semibold text-fg">{row.count}</p>
-          </div>
+          </button>
         ))}
       </div>
     </section>

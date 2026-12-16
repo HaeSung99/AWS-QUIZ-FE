@@ -77,6 +77,7 @@ export const adminApi = {
       hint: string;
       difficulty: string;
       questionCategory: string;
+      explanation?: string;
     },
   ) {
     return api
@@ -94,6 +95,7 @@ export const adminApi = {
       hint: string;
       difficulty: string;
       questionCategory: string;
+      explanation?: string;
     },
   ) {
     return api

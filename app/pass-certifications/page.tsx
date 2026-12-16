@@ -61,11 +61,11 @@ export default function PassCertificationsPage() {
             </div>
           </div>
 
-          <div className="mt-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {visibleCertifications.map((item) => (
               <article
                 key={item.id}
-                className="flex aspect-[1/2] flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-2"
+                className="flex flex-col overflow-hidden rounded-2xl border border-border-default bg-surface-2 sm:aspect-[1/2]"
               >
                 <div className="flex min-h-0 flex-[3] items-center justify-center bg-surface p-3">
                   <Image
@@ -81,7 +81,7 @@ export default function PassCertificationsPage() {
                   <p className="line-clamp-5 break-keep text-[15px] font-medium leading-7 tracking-[-0.01em] text-fg">
                     {item.review}
                   </p>
-                  <div className="flex items-end justify-between gap-3">
+                  <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-end sm:justify-between">
                     <time className="shrink-0 text-xs font-medium text-fg-subtle">
                       {item.passedAt}
                     </time>
@@ -89,7 +89,7 @@ export default function PassCertificationsPage() {
                       href={item.verificationUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold tracking-[-0.01em] text-primary-fg transition hover:bg-primary-hover"
+                      className="whitespace-nowrap rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold tracking-[-0.01em] text-primary-fg transition hover:bg-primary-hover"
                     >
                       뱃지 인증 확인하기
                     </a>

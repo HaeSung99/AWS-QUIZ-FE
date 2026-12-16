@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import Link from "next/link";
+import { notoSansKr } from "./fonts";
 import "./globals.css";
 import { AuthSessionValidator } from "@/components/auth-session-validator";
 import { HeaderAuth } from "@/components/header-auth";
@@ -93,6 +94,9 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  icons: {
+    icon: "/favicon.ico",
+  },
   verification: {
     other: {
       "naver-site-verification": "5d2a1342267a275219e51b8bacc43f58feef2caf",
@@ -118,7 +122,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" className="h-full antialiased" suppressHydrationWarning>
+    <html lang="ko" className={`${notoSansKr.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

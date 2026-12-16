@@ -9,6 +9,7 @@ import {
   TARGET_CERT_NONE,
   normalizeCertificationCode,
 } from "@/lib/certifications";
+import { PASSWORD_MIN_LENGTH, PASSWORD_RULE_TEXT, isPasswordLongEnough } from "@/lib/password";
 import { useEmailCode } from "@/lib/use-email-code";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
@@ -63,6 +64,11 @@ export default function SignupPage() {
     }
     if (!agreeTerms || !agreePrivacy) {
       setError("이용약관 및 개인정보 수집·이용에 동의해주세요.");
+      setLoading(false);
+      return;
+    }
+    if (!isPasswordLongEnough(password)) {
+      setError(PASSWORD_RULE_TEXT);
       setLoading(false);
       return;
     }
@@ -178,10 +184,12 @@ export default function SignupPage() {
             value={password}
             onChange={setPassword}
             autoComplete="new-password"
-            placeholder="비밀번호(6자 이상)"
+            placeholder="비밀번호"
             required
+            minLength={PASSWORD_MIN_LENGTH}
             inputClassName="w-full rounded-xl border border-border-strong bg-input px-3 py-2.5 pr-10 text-sm text-fg outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/40"
           />
+          <p className="text-xs text-fg-muted">{PASSWORD_RULE_TEXT}</p>
 
           <div className="space-y-2">
             <label htmlFor="signup-cert" className="text-xs font-medium text-fg-muted">준비 중인 AWS 자격증</label>
@@ -224,7 +232,7 @@ export default function SignupPage() {
                 <Link
                   href="/terms"
                   target="_blank"
-                  className="shrink-0 text-[11px] text-primary-text underline-offset-2 hover:underline"
+                  className="shrink-0 text-xs text-primary-text underline-offset-2 hover:underline"
                 >
                   자세히보기
                 </Link>
@@ -242,7 +250,7 @@ export default function SignupPage() {
                 <Link
                   href="/privacy"
                   target="_blank"
-                  className="shrink-0 text-[11px] text-primary-text underline-offset-2 hover:underline"
+                  className="shrink-0 text-xs text-primary-text underline-offset-2 hover:underline"
                 >
                   자세히보기
                 </Link>

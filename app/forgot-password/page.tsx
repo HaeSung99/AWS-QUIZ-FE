@@ -2,6 +2,7 @@
 
 import { PasswordField } from "@/components/password-field";
 import { authApi, getApiErrorMessage, isApiConfigured } from "@/lib/api";
+import { PASSWORD_MIN_LENGTH, PASSWORD_RULE_TEXT, isPasswordLongEnough } from "@/lib/password";
 import { useEmailCode } from "@/lib/use-email-code";
 import Link from "next/link";
 import { FormEvent, useState } from "react";
@@ -45,6 +46,10 @@ export default function ForgotPasswordPage() {
     }
     if (!emailCode.verified) {
       emailCode.setError("이메일 인증을 먼저 완료해주세요.");
+      return;
+    }
+    if (!isPasswordLongEnough(newPassword)) {
+      emailCode.setError(PASSWORD_RULE_TEXT);
       return;
     }
     setResetting(true);
@@ -126,8 +131,9 @@ export default function ForgotPasswordPage() {
                 onChange={setNewPassword}
                 autoComplete="new-password"
                 required
-                minLength={8}
+                minLength={PASSWORD_MIN_LENGTH}
               />
+              <p className="text-xs text-fg-muted">{PASSWORD_RULE_TEXT}</p>
               <button
                 type="submit"
                 disabled={resetting}

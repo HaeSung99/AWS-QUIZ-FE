@@ -2,6 +2,7 @@
 
 import { ConfirmDialog } from "@/components/admin/confirm-dialog";
 import { showToast } from "@/components/toast";
+import { saveFeedback } from "@/lib/save-feedback";
 import {
   adminApi,
   getApiErrorMessage,
@@ -75,13 +76,14 @@ export default function AdminWorkbookPage() {
     setSaving(true);
     try {
       if (editingWorkbookId) {
-        await adminApi.updateWorkbook(editingWorkbookId, {
+        const saved = await adminApi.updateWorkbook(editingWorkbookId, {
           certificationType,
           title,
           summary,
           questionCount,
         });
-        showToast("문제집 수정 완료", "success");
+        const feedback = saveFeedback(saved.embeddingPending, "문제집 수정 완료");
+        showToast(feedback.message, feedback.tone);
       } else {
         await adminApi.createWorkbook({
           certificationType,
@@ -111,11 +113,11 @@ export default function AdminWorkbookPage() {
 
   const setWorkbookStatus = async (workbookId: string, status: "draft" | "published") => {
     try {
-      await adminApi.updateWorkbook(workbookId, { status });
-      showToast(
-        status === "published" ? "게시되었습니다." : "게시가 취소되었습니다. (이용자 목록에서 숨깁니다)",
-        "success",
-      );
+      const saved = await adminApi.updateWorkbook(workbookId, { status });
+      const success =
+        status === "published" ? "게시되었습니다." : "게시가 취소되었습니다. (이용자 목록에서 숨깁니다)";
+      const feedback = saveFeedback(saved.embeddingPending, success);
+      showToast(feedback.message, feedback.tone);
       await loadData();
     } catch (err) {
       showToast(getApiErrorMessage(err, "상태를 변경하지 못했습니다."), "error");
@@ -228,38 +230,47 @@ export default function AdminWorkbookPage() {
               {editingWorkbookId ? "문제집 정보 수정 모드" : "새 문제집 생성 모드"}
             </p>
             <form onSubmit={onCreateWorkbook} className="mt-3 grid gap-2 md:grid-cols-2">
-              <input
-                type="text"
-                value={certificationType}
-                onChange={(e) => setCertificationType(e.target.value)}
-                placeholder="자격증 종류 (예: SAA-C03)"
-                className="rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
-                required
-              />
-              <input
-                type="number"
-                value={questionCount}
-                onChange={(e) => setQuestionCount(Number(e.target.value))}
-                min={1}
-                placeholder="문항 수"
-                className="rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
-                required
-              />
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="문제집 제목"
-                className="rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none md:col-span-2"
-                required
-              />
-              <textarea
-                value={summary}
-                onChange={(e) => setSummary(e.target.value)}
-                placeholder="간단 설명"
-                className="min-h-20 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none md:col-span-2"
-                required
-              />
+              <label className="flex flex-col gap-1 text-xs font-medium text-fg">
+                자격증 종류
+                <input
+                  type="text"
+                  value={certificationType}
+                  onChange={(e) => setCertificationType(e.target.value)}
+                  placeholder="예: SAA-C03"
+                  className="rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
+                  required
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-fg">
+                문항 수
+                <input
+                  type="number"
+                  value={questionCount}
+                  onChange={(e) => setQuestionCount(Number(e.target.value))}
+                  min={1}
+                  className="rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
+                  required
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-fg md:col-span-2">
+                문제집 제목
+                <input
+                  type="text"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  className="rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
+                  required
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-xs font-medium text-fg md:col-span-2">
+                간단 설명
+                <textarea
+                  value={summary}
+                  onChange={(e) => setSummary(e.target.value)}
+                  className="min-h-20 rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-fg placeholder:text-fg-subtle focus:border-primary focus:outline-none"
+                  required
+                />
+              </label>
               <button
                 type="submit"
                 disabled={saving}

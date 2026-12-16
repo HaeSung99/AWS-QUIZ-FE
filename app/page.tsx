@@ -14,7 +14,7 @@ import {
 } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: SITE_DEFAULT_TITLE,
+  title: { absolute: SITE_DEFAULT_TITLE },
   description: SITE_DEFAULT_DESCRIPTION,
   keywords: SITE_KEYWORDS,
   alternates: {

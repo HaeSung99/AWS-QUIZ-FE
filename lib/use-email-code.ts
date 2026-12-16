@@ -1,21 +1,13 @@
 "use client";
 
 import { getApiErrorMessage, type EmailCodeResponse, type EmailVerifyResponse } from "@/lib/api";
+import { formatDevCodeMessage } from "@/lib/email-message";
 import { isAxiosError } from "axios";
 import { useEffect, useState } from "react";
 
 const SEND_CODE_COOLDOWN_SEC = 120;
 
-export function formatDevCodeMessage(
-  data: EmailCodeResponse | null | undefined,
-  fallback = "인증코드 발송 완료",
-): string {
-  const base = data?.message ?? fallback;
-  if (process.env.NODE_ENV === "development" && data?.devCode) {
-    return `${base} (개발코드: ${data.devCode})`;
-  }
-  return base;
-}
+export { formatDevCodeMessage };
 
 function readRetryAfterSeconds(err: unknown): number | null {
   if (!isAxiosError(err) || err.response?.status !== 429) return null;
