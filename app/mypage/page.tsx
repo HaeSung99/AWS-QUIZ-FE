@@ -1,5 +1,6 @@
 "use client";
 
+import { ReviewDueCard } from "@/components/review-due-card";
 import { AccountSection } from "./account-section";
 import { LearningSection } from "./learning-section";
 import { authApi, getApiErrorMessage, isApiConfigured, type UserProfile } from "@/lib/api";
@@ -78,6 +79,8 @@ export default function MyPage() {
             </div>
           </section>
         ) : null}
+
+        {profile ? <ReviewDueCard /> : null}
 
         {profile ? (
           <LearningSection profile={profile} />

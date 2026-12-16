@@ -3,8 +3,6 @@ import { loadError, loadOk, type LoadResult } from "@/lib/load-result";
 import { toQuizQuestions } from "@/lib/quiz-question";
 import type {
   Notice,
-  QuizAnswerInput,
-  QuizGradeResponse,
   Workbook,
   WorkbookAccuracy,
 } from "./types";
@@ -36,10 +34,8 @@ export const publicApi = {
       .then((r) => toQuizQuestions(r.data));
   },
 
-  gradeQuiz(answers: QuizAnswerInput[]) {
-    return api
-      .post<QuizGradeResponse>("/public/quiz/grade", { answers })
-      .then((r) => r.data);
+  getQuestionCategories() {
+    return api.get<string[]>("/public/question-categories").then((r) => r.data);
   },
 
   trackVisit(body: {

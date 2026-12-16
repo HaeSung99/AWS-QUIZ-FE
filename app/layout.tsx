@@ -140,6 +140,9 @@ export default function RootLayout({
             <Link href="/pass-certifications" className="text-xs font-medium text-fg-muted transition hover:text-primary-text sm:text-sm">
               합격 인증
             </Link>
+            <Link href="/exam" className="text-xs font-medium text-fg-muted transition hover:text-primary-text sm:text-sm">
+              모의고사
+            </Link>
           </div>
           <div className="flex flex-wrap items-center justify-end gap-1.5">
             <ThemeToggle />

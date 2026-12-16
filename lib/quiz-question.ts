@@ -6,6 +6,7 @@ type RawQuestion = Partial<QuizQuestion> & {
   questionId?: string;
   answer?: string;
   explanation?: string;
+  intervalDays?: number;
 };
 
 /**
@@ -32,6 +33,9 @@ export function toQuizQuestions(data: unknown): QuizQuestion[] {
       certificationType: raw.certificationType ?? null,
       similarity: raw.similarity,
       recommendReason: raw.recommendReason,
+      answerCount: Number(raw.answerCount ?? 1) || 1,
+      reviewIntervalDays:
+        typeof raw.intervalDays === "number" ? raw.intervalDays : undefined,
     });
   }
   return questions;

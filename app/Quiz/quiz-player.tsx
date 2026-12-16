@@ -2,6 +2,7 @@
 
 import { Modal } from "@/components/modal";
 import type { QuizQuestion } from "@/lib/api";
+import { answerList, isAnswerFilled, type StoredAnswer } from "@/lib/answer-value";
 import { quizKeyCommand } from "@/lib/quiz-keys";
 import { countsTowardStats, submitStatsNotice } from "@/lib/submit-notice";
 import { useCallback, useEffect } from "react";
@@ -30,6 +31,9 @@ export function QuizPlayer({
   category,
   isLoggedIn,
   isAdmin,
+  hideAssist = false,
+  flaggedIds = [],
+  onToggleFlag,
   submitConfirmOpen,
   isSubmitting,
   onSelectIndex,
@@ -41,7 +45,7 @@ export function QuizPlayer({
 }: {
   questions: QuizQuestion[];
   currentIndex: number;
-  answers: Record<string, string>;
+  answers: Record<string, StoredAnswer>;
   infoRevealByQuestion: Record<string, QuestionInfoReveal>;
   message: string;
   isDailyMode: boolean;
@@ -50,6 +54,9 @@ export function QuizPlayer({
   category: string;
   isLoggedIn: boolean;
   isAdmin: boolean;
+  hideAssist?: boolean;
+  flaggedIds?: string[];
+  onToggleFlag?: (questionId: string) => void;
   submitConfirmOpen: boolean;
   isSubmitting: boolean;
   onSelectIndex: (index: number) => void;
@@ -63,7 +70,10 @@ export function QuizPlayer({
   const currentInfoReveal = currentQuestion
     ? (infoRevealByQuestion[currentQuestion.id] ?? defaultReveal)
     : defaultReveal;
-  const unansweredCount = questions.reduce((count, question) => (answers[question.id] ? count : count + 1), 0);
+  const unansweredCount = questions.reduce(
+    (count, question) => (isAnswerFilled(answers[question.id]) ? count : count + 1),
+    0,
+  );
 
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -120,7 +130,8 @@ export function QuizPlayer({
 
       <div className="mb-4 flex flex-wrap gap-1.5">
         {questions.map((question, idx) => {
-          const isAnswered = Boolean(answers[question.id]);
+          const isAnswered = isAnswerFilled(answers[question.id]);
+          const isFlagged = flaggedIds.includes(question.id);
           const isCurrent = idx === currentIndex;
           return (
             <button
@@ -133,10 +144,11 @@ export function QuizPlayer({
                   : isAnswered
                     ? "border border-primary/30 bg-primary-soft text-primary-text"
                     : "border border-border-default bg-surface-2 text-fg-muted hover:border-primary/50"
-              }`}
-              title={`${idx + 1}번 문제${isAnswered ? " (답변함)" : ""}`}
+              } ${isFlagged ? "ring-2 ring-warning" : ""}`}
+              title={`${idx + 1}번 문제${isAnswered ? " (답변함)" : ""}${isFlagged ? " (나중에)" : ""}`}
             >
               {idx + 1}
+              {isFlagged ? <span className="sr-only"> 나중에 볼 문항</span> : null}
             </button>
           );
         })}
@@ -149,8 +161,15 @@ export function QuizPlayer({
         <p id="quiz-question-body" className="mt-2 text-base font-normal leading-relaxed text-fg">
           {currentQuestion.questionDescription}
         </p>
+        {(currentQuestion.answerCount ?? 1) >= 2 ? (
+          <p className="mt-2 text-sm font-medium text-primary-text">
+            {currentQuestion.answerCount}개 선택
+          </p>
+        ) : null}
       </section>
 
+      {hideAssist ? null : (
+      <>
       <div className="mt-2 flex flex-wrap justify-end gap-2">
         <button
           type="button"
@@ -181,10 +200,14 @@ export function QuizPlayer({
             : ""}
         </p>
       ) : null}
+      </>
+      )}
 
       <div className="mt-4 flex flex-col gap-2">
         {currentQuestion.choices.map((choice, idx) => {
-          const isSelected = answers[currentQuestion.id] === choice;
+          const picked = answerList(answers[currentQuestion.id]);
+          const isSelected = picked.includes(choice);
+          const multi = (currentQuestion.answerCount ?? 1) >= 2;
           return (
             <button
               key={`${choice}-${idx}`}
@@ -199,7 +222,7 @@ export function QuizPlayer({
             >
               <span className="flex items-center gap-2">
                 <span
-                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-xs font-medium ${
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center border text-xs font-medium ${multi ? "rounded" : "rounded-full"} ${
                     isSelected
                       ? "border-primary bg-primary text-primary-fg"
                       : "border-border-strong text-fg-muted"
@@ -214,16 +237,28 @@ export function QuizPlayer({
         })}
       </div>
 
-      <div className="mt-3 flex justify-start">
-        <button
-          type="button"
-          onClick={() => onToggleReveal(currentQuestion.id, "hint")}
-          className="cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-xs text-fg-muted transition hover:bg-surface-hover"
-        >
-          {currentInfoReveal.hint ? "힌트 숨기기" : "힌트 보기"}
-        </button>
+      <div className="mt-3 flex flex-wrap justify-start gap-2">
+        {onToggleFlag ? (
+          <button
+            type="button"
+            aria-pressed={flaggedIds.includes(currentQuestion.id)}
+            onClick={() => onToggleFlag(currentQuestion.id)}
+            className="cursor-pointer rounded-lg border border-warning/50 bg-warning-soft px-2.5 py-1 text-xs text-warning transition hover:bg-warning/20"
+          >
+            {flaggedIds.includes(currentQuestion.id) ? "나중에 표시 해제" : "나중에 보기"}
+          </button>
+        ) : null}
+        {hideAssist ? null : (
+          <button
+            type="button"
+            onClick={() => onToggleReveal(currentQuestion.id, "hint")}
+            className="cursor-pointer rounded-lg border border-border-strong bg-surface px-2.5 py-1 text-xs text-fg-muted transition hover:bg-surface-hover"
+          >
+            {currentInfoReveal.hint ? "힌트 숨기기" : "힌트 보기"}
+          </button>
+        )}
       </div>
-      {currentInfoReveal.hint ? (
+      {!hideAssist && currentInfoReveal.hint ? (
         <p className="mt-2 text-left text-xs leading-relaxed text-warning">
           힌트: {currentQuestion.hint?.trim() ? currentQuestion.hint : "이 문제에는 등록된 힌트가 없습니다."}
         </p>
@@ -314,7 +349,7 @@ export function QuizPlayer({
         </div>
       </div>
       <p className="mt-4 text-center text-xs text-fg-subtle">
-        단축키: 숫자 1~{currentQuestion.choices?.length ?? 5}로 보기 선택, ←/→로 이전/다음
+        단축키: 숫자 1~{currentQuestion.choices?.length ?? 5}로 보기 {(currentQuestion.answerCount ?? 1) >= 2 ? "토글" : "선택"}, ←/→로 이전/다음
       </p>
     </div>
   );

@@ -38,7 +38,9 @@ export default function AdminWorkbookPage() {
   const [questionCount, setQuestionCount] = useState(20);
   const [editingWorkbookId, setEditingWorkbookId] = useState("");
   const [saving, setSaving] = useState(false);
+  const [reindexing, setReindexing] = useState(false);
   const [confirm, setConfirm] = useState<WorkbookConfirm | null>(null);
+  const [focusItemId, setFocusItemId] = useState("");
 
   const loadData = useCallback(async () => {
     if (!isApiConfigured()) return;
@@ -61,6 +63,11 @@ export default function AdminWorkbookPage() {
 
   useEffect(() => {
     void loadData();
+    const params = new URLSearchParams(window.location.search);
+    const workbookId = params.get("workbookId");
+    const itemId = params.get("itemId");
+    if (workbookId) setSelectedWorkbookId(workbookId);
+    if (itemId) setFocusItemId(itemId);
   }, [loadData]);
 
   const resetWorkbookForm = () => {
@@ -223,9 +230,29 @@ export default function AdminWorkbookPage() {
 
         <div className="space-y-4">
           <section className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
+            <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-fg">
               {editingWorkbookId ? "문제집 수정" : "문제집 생성"}
             </h3>
+            <button
+              type="button"
+              disabled={reindexing}
+              onClick={() => {
+                setReindexing(true);
+                void adminApi
+                  .reindexEmbeddings()
+                  .then((result) => {
+                    const pending = result.embeddingPending > 0 ? " 일부는 아직 색인되지 않았습니다." : "";
+                    showToast(`색인 ${result.indexed}/${result.attempted}건 완료.${pending}`, "success");
+                  })
+                  .catch((error) => showToast(getApiErrorMessage(error, "임베딩 재색인에 실패했습니다."), "error"))
+                  .finally(() => setReindexing(false));
+              }}
+              className="rounded-lg border border-border-strong px-3 py-1.5 text-xs text-fg hover:bg-surface-hover disabled:opacity-60"
+            >
+              {reindexing ? "재색인 중" : "임베딩 재색인"}
+            </button>
+            </div>
             <p className="mt-1 text-xs text-primary-text">
               {editingWorkbookId ? "문제집 정보 수정 모드" : "새 문제집 생성 모드"}
             </p>
@@ -294,6 +321,7 @@ export default function AdminWorkbookPage() {
             workbook={selectedWorkbook}
             categories={categories}
             onChanged={loadData}
+            focusItemId={focusItemId}
             onClear={() => setSelectedWorkbookId("")}
           />
         </div>

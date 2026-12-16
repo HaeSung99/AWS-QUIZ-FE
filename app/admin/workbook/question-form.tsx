@@ -34,18 +34,21 @@ export function QuestionForm({
   categories,
   onChanged,
   onClear,
+  focusItemId = "",
 }: {
   workbook: Workbook | null;
   categories: string[];
   onChanged: () => Promise<void>;
   onClear?: () => void;
+  focusItemId?: string;
 }) {
   const [items, setItems] = useState<QuestionItem[]>([]);
   const [questionNumber, setQuestionNumber] = useState(1);
   const [questionDescription, setQuestionDescription] = useState("");
   const [choiceCount, setChoiceCount] = useState(4);
   const [choiceValues, setChoiceValues] = useState<string[]>(emptyChoices);
-  const [answerNumber, setAnswerNumber] = useState("");
+  const [answerIndexes, setAnswerIndexes] = useState<number[]>([]);
+  const [accuracyFilter, setAccuracyFilter] = useState<"" | "low" | "high">("");
   const [hint, setHint] = useState("");
   const [explanation, setExplanation] = useState("");
   const [difficulty, setDifficulty] = useState("");
@@ -67,7 +70,7 @@ export function QuestionForm({
     setQuestionDescription("");
     setChoiceCount(4);
     setChoiceValues([...emptyChoices]);
-    setAnswerNumber("");
+    setAnswerIndexes([]);
     setHint("");
     setExplanation("");
     if (!keepMetadata) {
@@ -85,10 +88,13 @@ export function QuestionForm({
     else setQuestionNumber(lastNumber + 1);
   };
 
-  const loadItems = async (id: string) => {
+  const loadItems = async (id: string, accuracy: "" | "low" | "high" = accuracyFilter) => {
     if (!isApiConfigured()) return;
     try {
-      const data = await adminApi.getWorkbookItems(id);
+      const data = await adminApi.getWorkbookItems(id, {
+        accuracy: accuracy || undefined,
+        minAttempts: accuracy ? 5 : undefined,
+      });
       const list = (Array.isArray(data) ? data : []).sort(
         (a, b) => a.questionNumber - b.questionNumber,
       );
@@ -105,7 +111,7 @@ export function QuestionForm({
     setQuestionDescription("");
     setChoiceCount(4);
     setChoiceValues([...emptyChoices]);
-    setAnswerNumber("");
+    setAnswerIndexes([]);
     setHint("");
     setExplanation("");
     setDifficulty("");
@@ -125,6 +131,7 @@ export function QuestionForm({
           questionDescription?: string;
           choiceValues?: string[];
           choiceCount?: number;
+          answerIndexes?: number[];
           answerNumber?: string;
           hint?: string;
           explanation?: string;
@@ -136,7 +143,8 @@ export function QuestionForm({
           setChoiceValues(draft.choiceValues);
           setChoiceCount(draft.choiceCount ?? draft.choiceValues.length);
         }
-        if (draft.answerNumber) setAnswerNumber(draft.answerNumber);
+        if (Array.isArray(draft.answerIndexes)) setAnswerIndexes(draft.answerIndexes);
+        else if (draft.answerNumber) setAnswerIndexes([Number(draft.answerNumber) - 1]);
         if (draft.hint) setHint(draft.hint);
         if (draft.explanation) setExplanation(draft.explanation);
         if (draft.difficulty) setDifficulty(draft.difficulty);
@@ -152,6 +160,27 @@ export function QuestionForm({
   }, [workbookId]);
 
   useEffect(() => {
+    if (!focusItemId) return;
+    const item = items.find((row) => row.id === focusItemId);
+    if (!item) return;
+    setEditingItemId(item.id);
+    setQuestionNumber(item.questionNumber);
+    setQuestionDescription(item.questionDescription);
+    setChoiceCount(Math.max(2, item.choices.length));
+    setChoiceValues(item.choices);
+    const answers = Array.isArray(item.answer) ? item.answer : [item.answer];
+    setAnswerIndexes(
+      answers
+        .map((answer) => item.choices.findIndex((choice) => choice === answer))
+        .filter((index) => index >= 0),
+    );
+    setHint(item.hint ?? "");
+    setExplanation(item.explanation ?? "");
+    setDifficulty(item.difficulty);
+    setQuestionCategory(item.questionCategory);
+  }, [focusItemId, items]);
+
+  useEffect(() => {
     if (!workbookId || editingItemId || draftReadyId !== workbookId) return;
     const hasContent =
       questionDescription.trim().length > 0 ||
@@ -165,7 +194,7 @@ export function QuestionForm({
           questionDescription,
           choiceValues,
           choiceCount,
-          answerNumber,
+          answerIndexes,
           hint,
           explanation,
           difficulty,
@@ -181,7 +210,7 @@ export function QuestionForm({
     questionDescription,
     choiceValues,
     choiceCount,
-    answerNumber,
+    answerIndexes,
     hint,
     explanation,
     difficulty,
@@ -193,23 +222,17 @@ export function QuestionForm({
       if (Object.keys(prev).length === 0) return prev;
       const next = { ...prev };
       const choices = choiceValues.slice(0, choiceCount).map((choice) => choice.trim());
-      const answerIndex = Number(answerNumber) - 1;
+      const validAnswers = answerIndexes.filter((index) => index >= 0 && index < choices.length && choices[index]);
       if (next.description && questionDescription.trim()) delete next.description;
       if (next.choices && choices.every((choice) => choice)) delete next.choices;
-      if (
-        next.answer &&
-        Number.isInteger(answerIndex) &&
-        answerIndex >= 0 &&
-        answerIndex < choices.length &&
-        choices[answerIndex]
-      ) {
+      if (next.answer && validAnswers.length > 0) {
         delete next.answer;
       }
       if (next.difficulty && difficulty) delete next.difficulty;
       if (next.category && questionCategory.trim()) delete next.category;
       return Object.keys(next).length === Object.keys(prev).length ? prev : next;
     });
-  }, [questionDescription, choiceValues, choiceCount, answerNumber, difficulty, questionCategory]);
+  }, [questionDescription, choiceValues, choiceCount, answerIndexes, difficulty, questionCategory]);
 
   useEffect(() => {
     if (!workbookId) return;
@@ -228,7 +251,9 @@ export function QuestionForm({
       if (typing) return;
       const num = Number(e.key);
       if (Number.isInteger(num) && num >= 1 && num <= choiceCount) {
-        setAnswerNumber(String(num));
+        setAnswerIndexes((prev) =>
+          prev.includes(num - 1) ? prev.filter((index) => index !== num - 1) : [...prev, num - 1],
+        );
       }
     };
     window.addEventListener("keydown", onKey);
@@ -256,9 +281,11 @@ export function QuestionForm({
     if (choiceCount <= 2) return;
     setChoiceCount((c) => c - 1);
     setChoiceValues((prev) => prev.filter((_, i) => i !== idx));
-    const selectedIdx = Number(answerNumber) - 1;
-    if (idx === selectedIdx) setAnswerNumber("");
-    else if (idx < selectedIdx) setAnswerNumber(String(selectedIdx));
+    setAnswerIndexes((prev) =>
+      prev
+        .filter((index) => index !== idx)
+        .map((index) => (index > idx ? index - 1 : index)),
+    );
   };
 
   const autoGrow = (el: HTMLTextAreaElement) => {
@@ -276,13 +303,15 @@ export function QuestionForm({
       return;
     }
     const choices = choiceValues.slice(0, choiceCount).map((choice) => choice.trim());
-    const answerIndex = Number(answerNumber) - 1;
+    const picked = [...answerIndexes]
+      .filter((index) => index >= 0 && index < choices.length && choices[index])
+      .sort((a, b) => a - b);
     const trimmedQuestionCategory = questionCategory.trim();
     const nextErrors: Record<string, string> = {};
     if (!questionDescription.trim()) nextErrors.description = "문제 설명을 입력해주세요.";
     if (choices.some((choice) => !choice)) nextErrors.choices = "비어 있는 보기가 있습니다.";
-    if (!Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex >= choices.length) {
-      nextErrors.answer = "정답 보기의 번호를 선택해주세요.";
+    if (picked.length === 0) {
+      nextErrors.answer = "정답 보기를 하나 이상 선택해주세요.";
     }
     if (!difficulty) nextErrors.difficulty = "난이도를 선택해주세요.";
     if (!trimmedQuestionCategory) nextErrors.category = "문제 종류를 선택해주세요.";
@@ -297,7 +326,7 @@ export function QuestionForm({
       const payload = {
         questionDescription,
         choices,
-        answer: choices[answerIndex],
+        answer: picked.length === 1 ? choices[picked[0]] : picked.map((index) => choices[index]),
         hint,
         explanation: explanation.trim(),
         difficulty,
@@ -329,10 +358,9 @@ export function QuestionForm({
     if (!trimmedQuestionDescription) return;
     const allChoices = choiceValues.slice(0, choiceCount).map((choice) => choice.trim());
     const choices = allChoices.filter(Boolean);
-    const answerIndex = Number(answerNumber) - 1;
     const selectedAnswer =
-      Number.isInteger(answerIndex) && answerIndex >= 0 && answerIndex < allChoices.length
-        ? allChoices[answerIndex]
+      answerIndexes.find((index) => index >= 0 && index < allChoices.length) !== undefined
+        ? allChoices[answerIndexes.find((index) => index >= 0 && index < allChoices.length) as number]
         : "";
     setRecommendingCategory(true);
     setCategoryRecommendations([]);
@@ -573,18 +601,20 @@ export function QuestionForm({
                 {Array.from({ length: choiceCount }, (_, idx) => (
                   <div key={`choice-row-${idx}`} className="flex items-center gap-2">
                     <label
-                      className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 transition ${
-                        answerNumber === String(idx + 1)
+                      className={`flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded border-2 transition ${
+                        answerIndexes.includes(idx)
                           ? "border-success bg-success text-white"
                           : "border-border-strong bg-surface hover:border-primary"
                       }`}
                     >
                       <input
-                        type="radio"
-                        name="answer-radio"
-                        value={idx + 1}
-                        checked={answerNumber === String(idx + 1)}
-                        onChange={(e) => setAnswerNumber(e.target.value)}
+                        type="checkbox"
+                        checked={answerIndexes.includes(idx)}
+                        onChange={() =>
+                          setAnswerIndexes((prev) =>
+                            prev.includes(idx) ? prev.filter((index) => index !== idx) : [...prev, idx],
+                          )
+                        }
                         className="sr-only"
                         aria-label={`${idx + 1}번을 정답으로 선택`}
                       />
@@ -620,8 +650,14 @@ export function QuestionForm({
                 ))}
               </div>
               <p className="mt-2 text-xs text-fg-subtle">
-                번호를 클릭하면 정답으로 선택됩니다.{" "}
-                {answerNumber ? `현재 정답: ${answerNumber}번` : "정답을 선택해주세요."}
+                번호를 여러 개 고를 수 있습니다.{" "}
+                {answerIndexes.length > 0
+                  ? `현재 정답: ${answerIndexes
+                      .slice()
+                      .sort((a, b) => a - b)
+                      .map((index) => index + 1)
+                      .join(", ")}번`
+                  : "정답을 선택해주세요."}
               </p>
               {fieldErrors.choices ? <p className="text-xs text-danger">{fieldErrors.choices}</p> : null}
               {fieldErrors.answer ? <p className="text-xs text-danger">{fieldErrors.answer}</p> : null}
@@ -690,7 +726,7 @@ export function QuestionForm({
             </p>
             <ul className="mt-3 flex flex-col gap-1.5">
               {choiceValues.slice(0, choiceCount).map((choice, idx) => {
-                const selected = answerNumber === String(idx + 1);
+                const selected = answerIndexes.includes(idx);
                 return (
                   <li
                     key={`preview-${idx}`}
@@ -708,15 +744,54 @@ export function QuestionForm({
             </ul>
           </section>
 
-          <div className="mt-4 max-h-[340px] space-y-2 overflow-y-auto pr-1">
+          <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="정답률 필터">
+            {(
+              [
+                ["", "전체"],
+                ["low", "정답률 낮음"],
+                ["high", "정답률 높음"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={label}
+                type="button"
+                aria-pressed={accuracyFilter === value}
+                onClick={() => {
+                  setAccuracyFilter(value);
+                  if (workbook) void loadItems(workbook.id, value);
+                }}
+                className={`rounded-lg border px-2.5 py-1 text-xs ${
+                  accuracyFilter === value
+                    ? "border-primary bg-primary-soft text-fg"
+                    : "border-border-strong text-fg-muted"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div className="mt-3 max-h-[340px] space-y-2 overflow-y-auto pr-1">
             {items.map((item) => (
               <article key={item.id} className="rounded-lg border border-border-default bg-surface-2 px-3 py-3">
                 <p className="text-sm font-medium text-fg">
                   {item.questionNumber}번. {item.questionDescription}
                 </p>
                 <p className="mt-1 text-xs text-fg-muted">
-                  난이도: {item.difficulty} / 종류: {item.questionCategory} / 정답: {item.answer}
+                  난이도: {item.difficulty} / 종류: {item.questionCategory} / 정답:{" "}
+                  {Array.isArray(item.answer) ? item.answer.join(", ") : item.answer}
                 </p>
+                {item.stats ? (
+                  <p className="mt-1 text-xs text-fg-subtle">
+                    응시 {item.stats.attemptCount} · 정답률{" "}
+                    {item.stats.accuracy == null ? "-" : `${item.stats.accuracy}%`} · 최다 오답{" "}
+                    {item.stats.topWrongChoice == null
+                      ? "-"
+                      : Array.isArray(item.stats.topWrongChoice)
+                        ? item.stats.topWrongChoice.join(", ")
+                        : item.stats.topWrongChoice}{" "}
+                    · 미처리 신고 {item.stats.openReportCount}
+                  </p>
+                ) : null}
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <button
                     type="button"
@@ -727,8 +802,12 @@ export function QuestionForm({
                       const nextChoiceCount = Math.max(2, item.choices.length);
                       setChoiceCount(nextChoiceCount);
                       setChoiceValues(item.choices);
-                      const foundIdx = item.choices.findIndex((choice) => choice === item.answer);
-                      setAnswerNumber(foundIdx >= 0 ? String(foundIdx + 1) : "");
+                      const answers = Array.isArray(item.answer) ? item.answer : [item.answer];
+                      setAnswerIndexes(
+                        answers
+                          .map((answer) => item.choices.findIndex((choice) => choice === answer))
+                          .filter((index) => index >= 0),
+                      );
                       setHint(item.hint ?? "");
                       setExplanation(item.explanation ?? "");
                       setDifficulty(item.difficulty);

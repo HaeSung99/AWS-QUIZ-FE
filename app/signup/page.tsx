@@ -9,14 +9,19 @@ import {
   TARGET_CERT_NONE,
   normalizeCertificationCode,
 } from "@/lib/certifications";
+import { guestStartHref, pathAfterAuth } from "@/lib/guest-quiz";
 import { PASSWORD_MIN_LENGTH, PASSWORD_RULE_TEXT, isPasswordLongEnough } from "@/lib/password";
+import { safeReturnPath } from "@/lib/return-to";
+import { signupHasSession } from "@/lib/signup-session";
 import { useEmailCode } from "@/lib/use-email-code";
 import Link from "next/link";
-import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { FormEvent, Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
-export default function SignupPage() {
+function SignupPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const returnTo = safeReturnPath(searchParams.get("returnTo"));
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -80,8 +85,22 @@ export default function SignupPage() {
         password,
         targetCertificationType: normalizeCertificationCode(targetCertificationType),
       });
-      saveAuthSession(data);
-      router.push("/");
+      const destination = pathAfterAuth(returnTo);
+      let session = data;
+      if (!signupHasSession(data)) {
+        try {
+          session = await authApi.login({ email, password });
+        } catch {
+          router.replace(`${guestStartHref(destination)}&notice=login`);
+          return;
+        }
+      }
+      if (!signupHasSession(session)) {
+        router.replace(`${guestStartHref(destination)}&notice=login`);
+        return;
+      }
+      saveAuthSession(session);
+      router.replace(destination);
       router.refresh();
     } catch (err) {
       setError(getApiErrorMessage(err, "회원가입 중 오류가 발생했습니다."));
@@ -279,5 +298,19 @@ export default function SignupPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-screen items-center justify-center bg-canvas px-4 text-fg">
+          <p className="text-sm text-fg-muted">확인 중</p>
+        </main>
+      }
+    >
+      <SignupPageContent />
+    </Suspense>
   );
 }
