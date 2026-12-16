@@ -1,0 +1,17 @@
+# 프론트 컨테이너 하나.
+# 1. 이 디렉터리의 .env 가 있으면 아래 ${변수} 에 들어간다.
+# 2. 그 값으로 이미지를 빌드한다. NEXT_PUBLIC_* 는 빌드 때 코드에 들어간다.
+# 3. 호스트 3000 포트를 컨테이너 3000 포트에 연결한다.
+
+services:
+  web:
+    image: aws-quiz-fe:local
+    build:
+      context: .
+      args:
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-}
+        NEXT_PUBLIC_AUTH_TOKEN_KEY: ${NEXT_PUBLIC_AUTH_TOKEN_KEY:-}
+        NEXT_PUBLIC_AUTH_REFRESH_TOKEN_KEY: ${NEXT_PUBLIC_AUTH_REFRESH_TOKEN_KEY:-}
+        NEXT_PUBLIC_AUTH_USER_KEY: ${NEXT_PUBLIC_AUTH_USER_KEY:-}
+    ports:
+      - "3000:3000"

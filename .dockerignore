@@ -1,0 +1,23 @@
+# 1. 버전 관리
+.git
+.github
+
+# 2. 이미지 안에서 다시 설치·빌드하는 것
+node_modules
+.next
+out
+build
+coverage
+
+# 3. 비밀. 공개 환경 변수는 docker compose 의 build args 로 넘긴다
+.env
+.env.*
+
+# 4. 실행에 필요 없는 로컬 파일
+.vercel
+*.md
+scripts
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+.DS_Store
