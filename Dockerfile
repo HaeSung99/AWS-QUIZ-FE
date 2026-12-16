@@ -1,22 +1,21 @@
-# 순서: 베이스 → 실행 사용자 → 의존성 → 소스 → 빌드 → 실행
-FROM node:22-alpine
+# 위에서 아래로 세 단계다.
+# 1) 패키지 설치  2) Next 빌드  3) 실행에 필요한 파일만 담아 기동
 
-# 1. Alpine에서 Next.js가 쓰는 호환 라이브러리
-RUN apk add --no-cache libc6-compat
-
-# 2. 작업 디렉터리를 만들고, root 대신 node 사용자로 실행
-RUN mkdir -p /app && chown node:node /app
-USER node
+# 1. 패키지 설치
+# package 파일이 그대로면 이 단계는 다시 실행하지 않는다.
+FROM node:22-alpine AS deps
 WORKDIR /app
-
-# 3. 의존성 설치. package 파일이 바뀔 때만 이 레이어를 다시 만든다
-COPY --chown=node:node package.json package-lock.json ./
+COPY package.json package-lock.json ./
 RUN npm ci
 
-# 4. 애플리케이션 소스 복사
-COPY --chown=node:node . .
+# 2. 앱 빌드
+FROM node:22-alpine AS builder
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY . .
 
-# 5. 공개 환경 변수. NEXT_PUBLIC_* 는 이 시점의 값이 클라이언트 코드에 들어간다
+# 브라우저에 박히는 값. next build 할 때 코드에 들어간다.
+# 실행 중인 컨테이너의 환경 변수로는 이 값들이 바뀌지 않는다.
 ARG NEXT_PUBLIC_API_BASE_URL=""
 ARG NEXT_PUBLIC_AUTH_TOKEN_KEY=""
 ARG NEXT_PUBLIC_AUTH_REFRESH_TOKEN_KEY=""
@@ -25,13 +24,25 @@ ENV NEXT_PUBLIC_API_BASE_URL=$NEXT_PUBLIC_API_BASE_URL
 ENV NEXT_PUBLIC_AUTH_TOKEN_KEY=$NEXT_PUBLIC_AUTH_TOKEN_KEY
 ENV NEXT_PUBLIC_AUTH_REFRESH_TOKEN_KEY=$NEXT_PUBLIC_AUTH_REFRESH_TOKEN_KEY
 ENV NEXT_PUBLIC_AUTH_USER_KEY=$NEXT_PUBLIC_AUTH_USER_KEY
+ENV NEXT_TELEMETRY_DISABLED=1
 
-# 6. 프로덕션 빌드 후, 빌드에만 필요한 패키지 제거
-RUN npm run build && npm prune --omit=dev
+RUN npm run build
 
-# 7. 서버 실행. 0.0.0.0 이어야 컨테이너 밖에서 3000 포트로 접속할 수 있다
-# NODE_ENV 를 6번보다 앞에 두면 npm ci 가 빌드 도구를 빼서 빌드가 실패한다
+# 3. 실행 이미지
+# next.config 의 output: "standalone" 이 server.js 를 만들어 둔다.
+# 컴파일러와 빌드용 패키지는 이 이미지에 넣지 않는다.
+FROM node:22-alpine AS runner
+WORKDIR /app
 ENV NODE_ENV=production
+ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
+# 컨테이너 밖에서도 접속되도록 모든 주소에 연다.
+ENV HOSTNAME=0.0.0.0
+
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
+
+USER node
 EXPOSE 3000
-CMD ["npm", "run", "start", "--", "-H", "0.0.0.0", "-p", "3000"]
+CMD ["node", "server.js"]
