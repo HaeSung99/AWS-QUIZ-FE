@@ -70,14 +70,14 @@ const SAA_GUIDE_LINKS = [
 
 export default function SaaGuidePage() {
   return (
-    <main className="min-h-screen bg-black px-4 py-10 text-neutral-100">
+    <main className="min-h-screen bg-canvas px-4 py-10 text-fg">
       <p className="sr-only">
         보충 안내. SAA-C03 참고 링크 목록 페이지입니다. aws saa·AWS SAA 키워드로
         메인 퀴즈·문제집과 연결됩니다.
       </p>
-      <div className="mx-auto w-full max-w-4xl rounded-xl border border-neutral-700 bg-neutral-950/80 p-6">
-        <h1 className="text-xl font-semibold">SAA-C03 가이드</h1>
-        <p className="mt-2 text-sm text-neutral-400">
+      <div className="mx-auto w-full max-w-4xl rounded-xl border border-border-default bg-surface p-6 shadow-card">
+        <h1 className="text-xl font-semibold text-fg">SAA-C03 가이드</h1>
+        <p className="mt-2 text-sm text-fg-muted">
           아래 내용은 학습을 돕기 위한 참고용 가이드입니다.
         </p>
 
@@ -88,7 +88,7 @@ export default function SaaGuidePage() {
                 href={guide.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block rounded-md border border-neutral-700 bg-black/40 px-3 py-2 text-sm text-sky-300 transition hover:border-sky-500/60 hover:text-sky-200"
+                className="block rounded-lg border border-border-default bg-surface-2 px-3 py-2 text-sm text-primary-text transition hover:border-primary/50 hover:bg-surface-hover"
               >
                 {guide.label}
               </Link>
@@ -98,7 +98,7 @@ export default function SaaGuidePage() {
 
         <Link
           href="/"
-          className="mt-6 inline-flex rounded-md border border-neutral-600 px-3 py-2 text-sm text-neutral-200 hover:border-neutral-500"
+          className="mt-6 inline-flex rounded-lg border border-border-strong px-3 py-2 text-sm text-fg-muted hover:bg-surface-hover"
         >
           ← 메인으로
         </Link>

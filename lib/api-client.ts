@@ -6,12 +6,15 @@ import {
 } from "@/lib/auth-client";
 
 import { API_BASE_URL } from "@/lib/api/config";
+import { isMockApiEnabled } from "@/lib/mock/enabled";
+import { createMockAdapter } from "@/lib/mock/handle";
 
 type RetryConfig = InternalAxiosRequestConfig & { _retry?: boolean };
 
 /** 인증 API 401 시 refresh → access 재발급 후 원 요청 1회 재시도 */
 export const api = axios.create({
   baseURL: API_BASE_URL,
+  ...(isMockApiEnabled() ? { adapter: createMockAdapter() } : {}),
 });
 
 /** refresh 토큰 갱신 중인지 확인 */

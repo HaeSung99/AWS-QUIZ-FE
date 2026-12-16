@@ -1,9 +1,11 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import Link from "next/link";
 import "./globals.css";
 import { AuthSessionValidator } from "@/components/auth-session-validator";
 import { HeaderAuth } from "@/components/header-auth";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { ToastContainer } from "@/components/toast";
 import {
   SITE_DEFAULT_DESCRIPTION,
   SITE_DEFAULT_TITLE,
@@ -101,33 +103,47 @@ export const metadata: Metadata = {
   },
 };
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#FBF7F1" },
+    { media: "(prefers-color-scheme: dark)", color: "#1E1A17" },
+  ],
+};
+
+const themeScript = `(function(){try{var t=localStorage.getItem('aws-quiz-theme');var d=t==='dark'||((!t||t==='system')&&matchMedia('(prefers-color-scheme:dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})()`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ko" className="h-full antialiased">
-      <body className="min-h-full flex flex-col bg-black text-neutral-100">
+    <html lang="ko" className="h-full antialiased" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+      </head>
+      <body className="min-h-full flex flex-col bg-canvas text-fg">
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
         />
         <AuthSessionValidator />
-        <header className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-neutral-800 bg-black/90 px-4 py-3 backdrop-blur-sm">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="text-base font-semibold text-neutral-100 transition hover:text-sky-300">
+        <header className="sticky top-0 z-10 flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border-default bg-header px-3 py-2 backdrop-blur-sm sm:px-4 sm:py-3">
+          <div className="flex items-center gap-3">
+            <Link href="/" className="text-sm font-semibold text-fg transition hover:text-primary-text sm:text-base">
               AWS Quiz KR
             </Link>
-            <Link href="/pass-certifications" className="text-sm font-medium text-neutral-300 transition hover:text-sky-300">
+            <Link href="/pass-certifications" className="text-xs font-medium text-fg-muted transition hover:text-primary-text sm:text-sm">
               합격 인증
             </Link>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <ThemeToggle />
             <HeaderAuth />
           </div>
         </header>
         <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        <ToastContainer />
         <Analytics />
       </body>
     </html>

@@ -11,10 +11,215 @@ html {
   text-size-adjust: 100%;
 }
 
+/* ============================================
+   DESIGN TOKENS — Warm Light Theme (Default)
+   ============================================ */
 :root {
   --font-noto-sans-kr: "Noto Sans KR", ui-sans-serif, system-ui, sans-serif;
+
+  /* Page/surface backgrounds */
+  --bg: #fbf7f1;
+  --surface: #fffdf9;
+  --surface-2: #f3ece2;
+  --surface-hover: #ede4d8;
+  --input-bg: #fffdf9;
+
+  /* Borders */
+  --border: #e3d8c8;
+  --border-strong: #9c8b78;
+
+  /* Text */
+  --text: #2b2723;
+  --text-muted: #6e6259;
+  --text-subtle: #7a6e64;
+
+  /* Primary (warm amber/terracotta) */
+  --primary: #b45309;
+  --primary-hover: #9a4a0b;
+  --primary-fg: #ffffff;
+  --primary-soft: #fdf1e3;
+  --primary-text: #9a4a0b;
+
+  /* Semantic colors */
+  --success: #1f6b45;
+  --success-soft: #e6f4ec;
+  --danger: #a8342c;
+  --danger-soft: #fbeae7;
+  --warning: #8a5a12;
+  --warning-soft: #fbf1dc;
+  --ai: #5b4f8a;
+  --ai-soft: #efebf8;
+
+  /* Overlay & header */
+  --overlay: rgba(43, 39, 35, 0.45);
+  --header-bg: rgba(251, 247, 241, 0.85);
+
+  /* Focus */
+  --focus-ring: #b45309;
+
+  /* Shadows (light theme) */
+  --shadow-card: 0 1px 2px rgba(80, 60, 40, 0.06), 0 4px 12px rgba(80, 60, 40, 0.05);
+  --shadow-elevated: 0 12px 32px rgba(80, 60, 40, 0.14);
+
+  /* Border radius tokens */
+  --radius-sm: 0.5rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-xl: 1.125rem;
+  --radius-2xl: 1.25rem;
+
+  color-scheme: light;
 }
 
+/* ============================================
+   DESIGN TOKENS — Warm Dark Theme
+   ============================================ */
+.dark {
+  --bg: #1e1a17;
+  --surface: #27221e;
+  --surface-2: #302a25;
+  --surface-hover: #3a332c;
+  --input-bg: #221e1b;
+
+  --border: #3a332d;
+  --border-strong: #7a6a5a;
+
+  --text: #f2ebe2;
+  --text-muted: #b9ada1;
+  --text-subtle: #9c9086;
+
+  --primary: #e9a35e;
+  --primary-hover: #f0b57a;
+  --primary-fg: #2a1b0e;
+  --primary-soft: #3b2c1f;
+  --primary-text: #e9a35e;
+
+  --success: #7fd1a4;
+  --success-soft: #1b3327;
+  --danger: #f3a39b;
+  --danger-soft: #3a211e;
+  --warning: #ebc57a;
+  --warning-soft: #3a2f1a;
+  --ai: #c3b6ea;
+  --ai-soft: #2b2640;
+
+  --overlay: rgba(0, 0, 0, 0.6);
+  --header-bg: rgba(30, 26, 23, 0.85);
+
+  --focus-ring: #e9a35e;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-elevated: 0 16px 40px rgba(0, 0, 0, 0.5);
+
+  color-scheme: dark;
+}
+
+/* ============================================
+   Tailwind v4 @theme inline mapping
+   Map CSS variables to Tailwind utilities
+   ============================================ */
+@theme inline {
+  /* Background colors: bg-canvas, bg-surface, etc. */
+  --color-canvas: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-hover: var(--surface-hover);
+  --color-input: var(--input-bg);
+  --color-header: var(--header-bg);
+  --color-overlay: var(--overlay);
+
+  /* Border colors: border-default, border-strong */
+  --color-border-default: var(--border);
+  --color-border-strong: var(--border-strong);
+
+  /* Text colors: text-fg, text-muted, text-subtle */
+  --color-fg: var(--text);
+  --color-fg-muted: var(--text-muted);
+  --color-fg-subtle: var(--text-subtle);
+
+  /* Primary */
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-text: var(--primary-text);
+
+  /* Semantic */
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-ai: var(--ai);
+  --color-ai-soft: var(--ai-soft);
+
+  /* Focus ring */
+  --color-focus: var(--focus-ring);
+
+  /* Shadows */
+  --shadow-card: var(--shadow-card);
+  --shadow-elevated: var(--shadow-elevated);
+
+  /* Border radius */
+  --radius-sm: var(--radius-sm);
+  --radius-md: var(--radius-md);
+  --radius-lg: var(--radius-lg);
+  --radius-xl: var(--radius-xl);
+  --radius-2xl: var(--radius-2xl);
+}
+
+/* Class-based dark variant */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================
+   BASE STYLES
+   ============================================ */
 body {
   font-family: var(--font-noto-sans-kr);
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+/* Focus visible styles */
+:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* Remove default focus outline for mouse users */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Smooth scrolling */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Selection colors */
+::selection {
+  background-color: var(--primary-soft);
+  color: var(--text);
+}
+
+/* Scrollbar styling for webkit (optional, subtle) */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--surface-2);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-subtle);
 }

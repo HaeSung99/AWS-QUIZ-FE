@@ -45,16 +45,15 @@ function xLabelIndices(len: number) {
   return [...new Set(want)].sort((a, b) => a - b);
 }
 
-/** 가로 날짜, 세로 인원 — 선 그래프만 */
 function DailyLineChartBlock({
   title,
   rows,
-  stroke,
+  strokeVar,
   showVisitorBreakdown = false,
 }: {
   title: string;
   rows: DailyRow[];
-  stroke: string;
+  strokeVar: string;
   showVisitorBreakdown?: boolean;
 }) {
   const [hoveredRow, setHoveredRow] = useState<DailyRow | null>(null);
@@ -80,32 +79,32 @@ function DailyLineChartBlock({
   }
 
   return (
-    <section className="relative rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
-      <h2 className="text-sm font-semibold">{title}</h2>
+    <section className="relative rounded-lg border border-border-default bg-surface p-4 shadow-card">
+      <h2 className="text-sm font-semibold text-fg">{title}</h2>
       {showVisitorBreakdown && hoveredRow ? (
-        <div className="pointer-events-none absolute right-4 top-10 z-10 rounded-md border border-neutral-600 bg-black/90 px-3 py-2 text-[11px] shadow-xl">
-          <p className="font-semibold text-neutral-100">{hoveredRow.date}</p>
-          <p className="mt-1 text-neutral-300">전체 {hoveredRow.count}</p>
-          <p className="text-emerald-300">인간 추정 {hoveredRow.human ?? 0}</p>
-          <p className="text-rose-300">봇 추정 {hoveredRow.bot ?? 0}</p>
-          <p className="text-amber-300">미분류 {hoveredRow.unknown ?? 0}</p>
+        <div className="pointer-events-none absolute right-4 top-10 z-10 rounded-md border border-border-strong bg-surface px-3 py-2 text-[11px] shadow-xl">
+          <p className="font-semibold text-fg">{hoveredRow.date}</p>
+          <p className="mt-1 text-fg-muted">전체 {hoveredRow.count}</p>
+          <p className="text-success">인간 추정 {hoveredRow.human ?? 0}</p>
+          <p className="text-danger">봇 추정 {hoveredRow.bot ?? 0}</p>
+          <p className="text-warning">미분류 {hoveredRow.unknown ?? 0}</p>
         </div>
       ) : null}
       <div className="mt-3 w-full overflow-x-auto">
         <svg
           viewBox={`0 0 ${w} ${h}`}
-          className="min-w-[300px] w-full text-neutral-500"
+          className="min-w-[300px] w-full"
           role="img"
           aria-label={title}
         >
-          <text x={padL + innerW / 2} y={h - 10} textAnchor="middle" fill="#737373" style={{ fontSize: "11px" }}>
+          <text x={padL + innerW / 2} y={h - 10} textAnchor="middle" className="fill-fg-subtle" style={{ fontSize: "11px" }}>
             날짜
           </text>
           <text
             x={10}
             y={padT + innerH / 2}
             textAnchor="middle"
-            fill="#737373"
+            className="fill-fg-subtle"
             style={{ fontSize: "11px" }}
             transform={`rotate(-90 10 ${padT + innerH / 2})`}
           >
@@ -121,10 +120,11 @@ function DailyLineChartBlock({
                   y1={y}
                   x2={padL + innerW}
                   y2={y}
-                  stroke="rgba(115,115,115,0.22)"
+                  className="stroke-border-default"
+                  strokeOpacity="0.4"
                   strokeDasharray="4 3"
                 />
-                <text x={padL - 6} y={y + 4} textAnchor="end" fill="#a3a3a3" style={{ fontSize: "10px" }}>
+                <text x={padL - 6} y={y + 4} textAnchor="end" className="fill-fg-muted" style={{ fontSize: "10px" }}>
                   {tick}
                 </text>
               </g>
@@ -136,13 +136,13 @@ function DailyLineChartBlock({
             y1={padT + innerH}
             x2={padL + innerW}
             y2={padT + innerH}
-            stroke="#525252"
+            className="stroke-border-strong"
             strokeWidth="1"
           />
-          <line x1={padL} y1={padT} x2={padL} y2={padT + innerH} stroke="#525252" strokeWidth="1" />
+          <line x1={padL} y1={padT} x2={padL} y2={padT + innerH} className="stroke-border-strong" strokeWidth="1" />
 
           {n === 0 ? (
-            <text x={w / 2} y={h / 2} textAnchor="middle" fill="#737373" style={{ fontSize: "12px" }}>
+            <text x={w / 2} y={h / 2} textAnchor="middle" className="fill-fg-subtle" style={{ fontSize: "12px" }}>
               데이터 없음
             </text>
           ) : null}
@@ -152,14 +152,14 @@ function DailyLineChartBlock({
               cx={padL + innerW / 2}
               cy={padT + innerH - (counts[0]! / yMax) * innerH}
               r="5"
-              fill={stroke}
+              style={{ fill: `var(${strokeVar})` }}
             />
           ) : null}
 
           {n > 1 ? (
             <polyline
               fill="none"
-              stroke={stroke}
+              style={{ stroke: `var(${strokeVar})` }}
               strokeWidth="2.5"
               strokeLinejoin="round"
               strokeLinecap="round"
@@ -199,7 +199,7 @@ function DailyLineChartBlock({
                   x={x}
                   y={h - 26}
                   textAnchor="middle"
-                  fill="#a3a3a3"
+                  className="fill-fg-muted"
                   style={{ fontSize: n > 22 ? "7px" : "9px" }}
                   transform={n > 20 ? `rotate(-40 ${x} ${h - 26})` : undefined}
                 >
@@ -228,35 +228,35 @@ function MonthlyGridBlock({
   const periodEnd = list[list.length - 1]?.month;
 
   return (
-    <section className="relative rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
+    <section className="relative rounded-lg border border-border-default bg-surface p-4 shadow-card">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="text-sm font-semibold">{title}</h2>
+        <h2 className="text-sm font-semibold text-fg">{title}</h2>
         {periodStart && periodEnd ? (
-          <p className="text-[11px] text-neutral-500">
+          <p className="text-[11px] text-fg-subtle">
             기간 {periodStart} ~ {periodEnd} ({list.length}개월)
           </p>
         ) : null}
       </div>
       {showVisitorBreakdown && hoveredRow ? (
-        <div className="pointer-events-none absolute right-4 top-10 z-10 rounded-md border border-neutral-600 bg-black/90 px-3 py-2 text-[11px] shadow-xl">
-          <p className="font-semibold text-neutral-100">{formatMonthLabel(hoveredRow.month)}</p>
-          <p className="mt-1 text-neutral-300">전체 {hoveredRow.count}</p>
-          <p className="text-emerald-300">인간 추정 {hoveredRow.human ?? 0}</p>
-          <p className="text-rose-300">봇 추정 {hoveredRow.bot ?? 0}</p>
-          <p className="text-amber-300">미분류 {hoveredRow.unknown ?? 0}</p>
+        <div className="pointer-events-none absolute right-4 top-10 z-10 rounded-md border border-border-strong bg-surface px-3 py-2 text-[11px] shadow-xl">
+          <p className="font-semibold text-fg">{formatMonthLabel(hoveredRow.month)}</p>
+          <p className="mt-1 text-fg-muted">전체 {hoveredRow.count}</p>
+          <p className="text-success">인간 추정 {hoveredRow.human ?? 0}</p>
+          <p className="text-danger">봇 추정 {hoveredRow.bot ?? 0}</p>
+          <p className="text-warning">미분류 {hoveredRow.unknown ?? 0}</p>
         </div>
       ) : null}
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {list.map((row) => (
           <div
             key={row.month}
-            className="rounded border border-neutral-800 bg-black/40 px-2 py-2"
+            className="rounded border border-border-default bg-surface-2 px-2 py-2 hover:bg-surface-hover"
             onMouseEnter={() => setHoveredRow(row)}
             onMouseLeave={() => setHoveredRow(null)}
           >
-            <p className="text-[10px] text-neutral-500">{formatMonthLabel(row.month)}</p>
-            <p className="mt-0.5 font-mono text-[11px] text-neutral-400">{row.month}</p>
-            <p className="mt-1 text-sm font-semibold text-neutral-100">{row.count}</p>
+            <p className="text-[10px] text-fg-subtle">{formatMonthLabel(row.month)}</p>
+            <p className="mt-0.5 font-mono text-[11px] text-fg-muted">{row.month}</p>
+            <p className="mt-1 text-sm font-semibold text-fg">{row.count}</p>
           </div>
         ))}
       </div>
@@ -264,7 +264,6 @@ function MonthlyGridBlock({
   );
 }
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL;
 const ACCESS_TOKEN_KEY = process.env.NEXT_PUBLIC_AUTH_TOKEN_KEY;
 const AUTH_USER_KEY = process.env.NEXT_PUBLIC_AUTH_USER_KEY;
 const subscribeNoop = () => () => {};
@@ -308,12 +307,12 @@ export default function AdminDashboardPage() {
   }, [auth.token, authRole]);
 
   if (!isHydrated) {
-    return <main className="flex flex-1 items-center justify-center text-neutral-300">확인 중...</main>;
+    return <main className="flex flex-1 items-center justify-center bg-canvas text-fg-muted">확인 중...</main>;
   }
 
   if (!isApiConfigured() || !ACCESS_TOKEN_KEY || !AUTH_USER_KEY) {
     return (
-      <main className="flex flex-1 items-center justify-center text-neutral-300">
+      <main className="flex flex-1 items-center justify-center bg-canvas text-fg-muted">
         환경변수 설정을 확인해주세요.
       </main>
     );
@@ -321,15 +320,15 @@ export default function AdminDashboardPage() {
 
   if (!auth.token || !auth.user || auth.user.role !== "admin") {
     return (
-      <main className="flex flex-1 items-center justify-center px-4">
-        <div className="w-full max-w-md rounded-lg border border-neutral-700 bg-neutral-950/70 p-6 text-center">
-          <h1 className="text-lg font-semibold text-neutral-100">Admin 접근 제한</h1>
-          <p className="mt-2 text-sm text-neutral-400">관리자 계정으로 로그인해야 합니다.</p>
+      <main className="flex flex-1 items-center justify-center bg-canvas px-4">
+        <div className="w-full max-w-md rounded-lg border border-border-default bg-surface p-6 text-center shadow-card">
+          <h1 className="text-lg font-semibold text-fg">Admin 접근 제한</h1>
+          <p className="mt-2 text-sm text-fg-muted">관리자 계정으로 로그인해야 합니다.</p>
           <div className="mt-4 flex items-center justify-center gap-3">
-            <Link href="/login" className="rounded-md border border-neutral-500 px-3 py-1.5 text-sm">
+            <Link href="/login" className="rounded-md border border-border-strong px-3 py-1.5 text-sm text-fg hover:bg-surface-hover">
               로그인
             </Link>
-            <Link href="/" className="text-sm text-sky-400 hover:underline">
+            <Link href="/" className="text-sm text-primary-text hover:underline">
               메인으로
             </Link>
           </div>
@@ -339,44 +338,58 @@ export default function AdminDashboardPage() {
   }
 
   return (
-    <main className="flex flex-1 bg-black text-neutral-100">
-      <aside className="w-60 shrink-0 border-r border-neutral-800 bg-neutral-950 p-4">
-        <h1 className="text-base font-semibold">Admin Dashboard</h1>
+    <main className="flex flex-1 bg-canvas text-fg">
+      <aside className="hidden w-60 shrink-0 border-r border-border-default bg-surface p-4 md:block">
+        <h1 className="text-base font-semibold text-fg">Admin Dashboard</h1>
         <div className="mt-5 flex flex-col gap-2">
-          <Link href="/admin" className="rounded-md border border-sky-500 bg-sky-950/30 px-3 py-2 text-sm text-sky-200">
+          <Link href="/admin" className="rounded-lg bg-primary px-3 py-2 text-sm font-medium text-primary-fg">
             통계
           </Link>
-          <Link href="/admin/notice" className="rounded-md border border-neutral-700 px-3 py-2 text-sm">
+          <Link href="/admin/notice" className="rounded-lg border border-border-default px-3 py-2 text-sm text-fg hover:bg-surface-hover">
             공지
           </Link>
-          <Link href="/admin/workbook" className="rounded-md border border-neutral-700 px-3 py-2 text-sm">
+          <Link href="/admin/workbook" className="rounded-lg border border-border-default px-3 py-2 text-sm text-fg hover:bg-surface-hover">
             문제집
           </Link>
         </div>
       </aside>
 
-      <section className="flex-1 p-6">
+      <div className="flex w-full flex-col md:hidden">
+        <nav className="flex border-b border-border-default bg-surface">
+          <Link href="/admin" className="flex-1 border-b-2 border-primary bg-primary/10 px-4 py-3 text-center text-sm font-medium text-primary-text">
+            통계
+          </Link>
+          <Link href="/admin/notice" className="flex-1 px-4 py-3 text-center text-sm text-fg-muted hover:bg-surface-hover">
+            공지
+          </Link>
+          <Link href="/admin/workbook" className="flex-1 px-4 py-3 text-center text-sm text-fg-muted hover:bg-surface-hover">
+            문제집
+          </Link>
+        </nav>
+      </div>
+
+      <section className="flex-1 p-4 md:p-6">
         <div className="space-y-4">
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-            <article className="rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
-              <p className="text-xs text-neutral-400">총 가입자수</p>
-              <p className="mt-2 text-2xl font-semibold text-neutral-100">{overview?.totalUsers ?? "-"}</p>
+            <article className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
+              <p className="text-xs text-fg-muted">총 가입자수</p>
+              <p className="mt-2 text-2xl font-semibold text-fg">{overview?.totalUsers ?? "-"}</p>
             </article>
-            <article className="rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
-              <p className="text-xs text-neutral-400">오늘 접속자수</p>
-              <p className="mt-2 text-2xl font-semibold text-neutral-100">
+            <article className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
+              <p className="text-xs text-fg-muted">오늘 접속자수</p>
+              <p className="mt-2 text-2xl font-semibold text-fg">
                 {overview?.todayVisitors ?? "-"}
               </p>
             </article>
-            <article className="rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
-              <p className="text-xs text-neutral-400">최근 일자별 가입자(30일)</p>
-              <p className="mt-2 text-2xl font-semibold text-neutral-100">
+            <article className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
+              <p className="text-xs text-fg-muted">최근 일자별 가입자(30일)</p>
+              <p className="mt-2 text-2xl font-semibold text-fg">
                 {overview?.dailySignups?.reduce((acc, cur) => acc + cur.count, 0) ?? "-"}
               </p>
             </article>
-            <article className="rounded-lg border border-neutral-700 bg-neutral-950/70 p-4">
-              <p className="text-xs text-neutral-400">최근 월자별 가입자(12개월)</p>
-              <p className="mt-2 text-2xl font-semibold text-neutral-100">
+            <article className="rounded-lg border border-border-default bg-surface p-4 shadow-card">
+              <p className="text-xs text-fg-muted">최근 월자별 가입자(12개월)</p>
+              <p className="mt-2 text-2xl font-semibold text-fg">
                 {overview?.monthlySignups?.reduce((acc, cur) => acc + cur.count, 0) ?? "-"}
               </p>
             </article>
@@ -386,7 +399,7 @@ export default function AdminDashboardPage() {
             <DailyLineChartBlock
               title="일자별 접속자수 (최근 30일)"
               rows={overview?.dailyVisitors ?? []}
-              stroke="#38bdf8"
+              strokeVar="--ai"
               showVisitorBreakdown
             />
             <MonthlyGridBlock
@@ -397,12 +410,12 @@ export default function AdminDashboardPage() {
             <DailyLineChartBlock
               title="일자별 가입자수 (최근 30일)"
               rows={overview?.dailySignups ?? []}
-              stroke="#22c55e"
+              strokeVar="--success"
             />
             <MonthlyGridBlock title="월자별 가입자수 (최근 12개월)" rows={overview?.monthlySignups ?? []} />
           </div>
-          {loadingStats ? <p className="text-sm text-neutral-400">통계 불러오는 중...</p> : null}
-          {statsError ? <p className="text-sm text-rose-400">{statsError}</p> : null}
+          {loadingStats ? <p className="text-sm text-fg-muted">통계 불러오는 중...</p> : null}
+          {statsError ? <p className="text-sm text-danger">{statsError}</p> : null}
         </div>
       </section>
     </main>
