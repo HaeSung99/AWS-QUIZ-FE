@@ -1,6 +1,7 @@
 "use client";
 
 import { PasswordField } from "@/components/password-field";
+import { SocialLoginButtons } from "@/components/social-login-buttons";
 import { saveAuthSession } from "@/lib/auth-client";
 import { authApi, getApiErrorMessage, isApiConfigured, isAuthStorageConfigured } from "@/lib/api";
 import {
@@ -286,6 +287,7 @@ function SignupPageContent() {
           >
             {loading ? "가입 중..." : "회원가입 완료"}
           </button>
+          <SocialLoginButtons returnTo={returnTo} />
         </form>
 
         <div className="mt-6 flex items-center justify-between text-sm">

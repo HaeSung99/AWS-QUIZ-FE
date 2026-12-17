@@ -12,6 +12,23 @@ import { safeReturnPath } from "../lib/return-to.ts";
 import { signupHasSession } from "../lib/signup-session.ts";
 import { countsTowardStats, submitStatsNotice } from "../lib/submit-notice.ts";
 import { formatDevCodeMessage } from "../lib/email-message.ts";
+import {
+  accountPasswordState,
+  callbackReturnPath,
+  oauthErrorBackHref,
+  oauthErrorMessage,
+  oauthStartUrl,
+} from "../lib/oauth.ts";
+import { oncePerKey } from "../lib/oauth-once.ts";
+import {
+  buildMonthGrid,
+  canGoNextMonth,
+  formatStudyDetail,
+  intensityTier,
+  kstTodayIso,
+  shiftMonth,
+  streakCopy,
+} from "../lib/study-calendar.ts";
 
 function memoryStorage() {
   const map = new Map<string, string>();
@@ -165,4 +182,73 @@ test("인증코드 발송 문구는 서버 메시지를 바꾸지 않는다", ()
   } finally {
     process.env.NODE_ENV = previous;
   }
+});
+
+test("소셜 로그인 오류와 returnTo를 한국어 안내로 바꾼다", () => {
+  assert.equal(oauthErrorMessage("provider_denied"), "로그인을 취소했습니다.");
+  assert.equal(oauthErrorMessage("missing_code"), "로그인에 필요한 인증 코드가 없습니다.");
+  assert.equal(oauthErrorMessage("invalid_state"), "로그인 요청이 만료되었거나 올바르지 않습니다. 다시 시도해 주세요.");
+  assert.equal(oauthErrorMessage("not_configured"), "선택한 로그인 방식이 설정되어 있지 않습니다.");
+  assert.equal(oauthErrorMessage("provider_failed"), "로그인 제공자에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+  assert.equal(oauthErrorMessage("unknown_provider"), "지원하지 않는 로그인 방식입니다.");
+  assert.match(oauthErrorMessage("other"), /다시 시도/);
+  assert.equal(callbackReturnPath("/workbooks/1"), "/workbooks/1");
+  assert.equal(callbackReturnPath("//evil.example"), "/");
+  assert.equal(callbackReturnPath("/\\evil"), "/");
+  assert.equal(oauthErrorBackHref("/workbooks/1"), `/start?returnTo=${encodeURIComponent("/workbooks/1")}`);
+  assert.equal(oauthErrorBackHref("/"), "/login");
+  assert.equal(
+    oauthStartUrl("http://127.0.0.1:3001/", "google", "/mypage"),
+    "http://127.0.0.1:3001/auth/oauth/google/start?returnTo=%2Fmypage",
+  );
+  assert.equal(accountPasswordState({ hasPassword: true, email: "learner@quiz.local" }).showChangeForm, true);
+  const social = accountPasswordState({
+    hasPassword: false,
+    email: "learner@quiz.local",
+    oauthProviders: ["google", "kakao"],
+  });
+  assert.equal(social.showChangeForm, false);
+  assert.equal(social.suggestReset, true);
+  assert.deepEqual(social.providers, ["google", "kakao"]);
+  assert.equal(
+    accountPasswordState({ hasPassword: false, email: "kakao_9@oauth.local", oauthProviders: ["kakao"] }).suggestReset,
+    false,
+  );
+});
+
+test("교환 코드는 한 번만 요청한다", async () => {
+  let calls = 0;
+  const run = () => {
+    calls += 1;
+    return Promise.resolve("ok");
+  };
+  const first = oncePerKey("code-once", run);
+  const second = oncePerKey("code-once", run);
+  assert.equal(await first, "ok");
+  assert.equal(await second, "ok");
+  assert.equal(calls, 1);
+});
+
+test("학습 달력은 일요일 시작 격자와 색 단계를 만든다", () => {
+  assert.equal(intensityTier(0), 0);
+  assert.equal(intensityTier(2), 1);
+  assert.equal(intensityTier(5), 2);
+  assert.equal(intensityTier(10), 3);
+  assert.equal(intensityTier(11), 4);
+  assert.equal(kstTodayIso(new Date("2026-12-16T14:59:00.000Z")), "2026-12-16");
+  assert.equal(kstTodayIso(new Date("2026-12-16T15:00:00.000Z")), "2026-12-17");
+  assert.equal(shiftMonth("2026-01", -1), "2025-12");
+  assert.equal(canGoNextMonth("2026-11", new Date("2026-12-16T15:00:00.000Z")), true);
+  assert.equal(canGoNextMonth("2026-12", new Date("2026-12-16T15:00:00.000Z")), false);
+  const cells = buildMonthGrid("2026-12", [{ date: "2026-12-17", count: 12 }]);
+  assert.equal(cells[0]?.inMonth, false);
+  assert.equal(cells[1]?.inMonth, false);
+  const day = cells.find((cell) => cell.date === "2026-12-17");
+  assert.equal(day?.count, 12);
+  assert.equal(day?.tier, 4);
+  assert.equal(cells.length % 7, 0);
+  assert.equal(formatStudyDetail("2026-12-17", 12), "12월 17일 · 12문제 풀이");
+  assert.equal(formatStudyDetail("2026-12-03", 0), "12월 3일 · 학습 기록 없음");
+  assert.equal(streakCopy(2), "연속 2일");
+  assert.match(streakCopy(0), /한 문제/);
 });

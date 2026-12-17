@@ -19,6 +19,7 @@ import { guestStartHref } from "@/lib/guest-quiz";
 import type { LoadResult } from "@/lib/load-result";
 import { Modal } from "@/components/modal";
 import { ReviewDueCard } from "@/components/review-due-card";
+import { StudyCalendarCard } from "@/components/study-calendar-card";
 import { RetryButton } from "@/components/retry-button";
 import {
   SITE_HOME_CONTENT_NOTICE,
@@ -425,7 +426,14 @@ export default function HomeClient({
       onClickCapture={() => trackVisitEvent("click")}
     >
       <p className="sr-only">{SITE_SCREEN_READER_SEO_NARRATION}</p>
-      <div className="mx-auto flex w-full max-w-[81rem] flex-col gap-7">
+      <div
+        className={
+          isLoggedIn
+            ? "mx-auto grid w-full max-w-[81rem] items-start gap-7 lg:grid-cols-[minmax(0,1fr)_320px] lg:gap-x-6"
+            : "mx-auto flex w-full max-w-[81rem] flex-col gap-7"
+        }
+      >
+        <div className="flex min-w-0 flex-col gap-7">
         {/* Hero section - warm gradient */}
         <section className="overflow-hidden rounded-2xl border border-border-default bg-gradient-to-br from-surface via-primary-soft/30 to-surface p-5 shadow-card sm:p-7 dark:from-surface dark:via-primary-soft/20 dark:to-surface">
           <div className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:items-start">
@@ -648,6 +656,12 @@ export default function HomeClient({
             weakCategoriesLoading,
           )}
         </section>
+
+        {isLoggedIn ? (
+          <div className="lg:hidden">
+            <StudyCalendarCard />
+          </div>
+        ) : null}
 
         {/* Workbooks section */}
         <section id="workbooks">
@@ -953,6 +967,12 @@ export default function HomeClient({
             ) : null}
           </div>
         </footer>
+        </div>
+        {isLoggedIn ? (
+          <aside className="hidden lg:sticky lg:top-20 lg:block lg:w-[320px] lg:justify-self-end">
+            <StudyCalendarCard />
+          </aside>
+        ) : null}
       </div>
       <Modal
         open={showDailyCertModal}

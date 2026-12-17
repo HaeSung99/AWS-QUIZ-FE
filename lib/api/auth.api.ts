@@ -3,6 +3,14 @@ import { api } from "@/lib/api-client";
 import type { EmailCodeResponse, EmailVerifyResponse, UserProfile } from "./types";
 
 export const authApi = {
+  oauthProviders() {
+    return api.get<{ google: boolean; kakao: boolean }>("/auth/oauth/providers").then((r) => r.data);
+  },
+
+  exchangeOAuth(code: string) {
+    return api.post<AuthTokenResponse>("/auth/oauth/exchange", { code }).then((r) => r.data);
+  },
+
   login(body: { email: string; password: string }) {
     return api.post<AuthTokenResponse>("/auth/login", body).then((r) => r.data);
   },

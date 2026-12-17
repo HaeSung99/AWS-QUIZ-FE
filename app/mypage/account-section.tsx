@@ -10,7 +10,9 @@ import {
   certificationSelectValue,
   normalizeCertificationCode,
 } from "@/lib/certifications";
+import { accountPasswordState, oauthProviderLabel } from "@/lib/oauth";
 import { PASSWORD_MIN_LENGTH, PASSWORD_RULE_TEXT, isPasswordLongEnough } from "@/lib/password";
+import Link from "next/link";
 import { FormEvent, useState } from "react";
 
 const fieldClass =
@@ -34,6 +36,7 @@ export function AccountSection({
   const [newPassword, setNewPassword] = useState("");
   const [certSaving, setCertSaving] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
+  const passwordState = accountPasswordState(profile);
 
   const handleSaveCertification = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -121,6 +124,22 @@ export function AccountSection({
         className="rounded-2xl border border-border-default bg-surface p-5 shadow-card"
       >
         <h2 className="text-lg font-semibold text-fg">비밀번호 변경</h2>
+        {!passwordState.showChangeForm ? (
+          <div className="mt-3 text-sm leading-relaxed text-fg-muted">
+            <p>비밀번호가 설정되어 있지 않습니다.</p>
+            {passwordState.providers.length > 0 ? (
+              <p className="mt-2">
+                연결된 계정: {passwordState.providers.map((provider) => oauthProviderLabel(provider)).join(", ")}
+              </p>
+            ) : null}
+            {passwordState.suggestReset ? (
+              <Link href="/forgot-password" className="mt-3 inline-flex text-sm text-primary-text underline-offset-2 hover:underline">
+                등록된 이메일로 비밀번호를 설정할 수 있습니다.
+              </Link>
+            ) : null}
+          </div>
+        ) : (
+          <>
         <p className="mt-1 text-sm text-fg-muted">현재 비밀번호 확인 후 새 비밀번호로 변경합니다.</p>
         <div className="mt-4 flex flex-col gap-3">
           <PasswordField
@@ -153,6 +172,8 @@ export function AccountSection({
         >
           {passwordSaving ? "변경 중..." : "비밀번호 변경"}
         </button>
+          </>
+        )}
       </form>
     </section>
   );
