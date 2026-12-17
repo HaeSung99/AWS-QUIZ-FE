@@ -1,6 +1,7 @@
 "use client";
 
 import { LoginForm } from "@/components/login-form";
+import { SocialLoginButtons } from "@/components/social-login-buttons";
 import { safeReturnPath } from "@/lib/return-to";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -20,6 +21,7 @@ function LoginPageContent() {
           </p>
         )}
         <LoginForm returnTo={returnTo} idPrefix="login" showForgotLink={false} />
+        <SocialLoginButtons returnTo={returnTo} />
         <div className="mt-4 flex items-center justify-between text-sm">
           <Link href="/signup" className="text-primary-text hover:underline">
             회원가입

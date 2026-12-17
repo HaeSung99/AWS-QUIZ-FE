@@ -1,6 +1,7 @@
 "use client";
 
 import { LoginForm } from "@/components/login-form";
+import { SocialLoginButtons } from "@/components/social-login-buttons";
 import { SAMPLE_QUESTION } from "@/lib/sample-question";
 import { pathAfterAuth } from "@/lib/guest-quiz";
 import { safeReturnPath } from "@/lib/return-to";
@@ -118,6 +119,7 @@ function StartPageContent() {
             <p className="mt-2 text-sm text-fg-muted">로그인하면 보려던 문제로 돌아갑니다.</p>
           )}
           <LoginForm returnTo={destination} replace idPrefix="start-login" />
+          <SocialLoginButtons returnTo={destination} />
           <Link
             href={`/signup?returnTo=${encodeURIComponent(destination)}`}
             className="mt-4 inline-flex w-full items-center justify-center rounded-lg border border-border-strong px-3 py-2 text-sm font-medium text-fg hover:bg-surface-hover"

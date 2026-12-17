@@ -15,6 +15,7 @@ import type {
   ExamSummary,
 } from "./types";
 import type { ReviewSummary } from "@/lib/review-schedule";
+import type { StudyCalendarMonth } from "@/lib/study-calendar";
 
 export const userApi = {
   getLearningStats() {
@@ -61,6 +62,12 @@ export const userApi = {
         `/auth/me/solved-workbooks/${workbookId}`,
         {},
       )
+      .then((r) => r.data);
+  },
+
+  getStudyCalendar(month: string) {
+    return api
+      .get<StudyCalendarMonth>(`/auth/me/study-calendar?month=${encodeURIComponent(month)}`)
       .then((r) => r.data);
   },
 

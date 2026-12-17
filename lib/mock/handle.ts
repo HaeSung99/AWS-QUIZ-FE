@@ -654,11 +654,44 @@ function route(
   query: URLSearchParams,
   authorization = "",
 ): { status: number; data: unknown } {
+  if (method === "get" && path === "/auth/oauth/providers") {
+    return { status: 200, data: { google: true, kakao: true } };
+  }
+  if (method === "post" && path === "/auth/oauth/exchange") {
+    if (!String(body.code ?? "")) {
+      return { status: 401, data: { message: "인증 코드가 올바르지 않거나 만료되었습니다." } };
+    }
+    return {
+      status: 201,
+      data: {
+        accessToken: "mock-access",
+        refreshToken: "mock-refresh",
+        user: { ...user, hasPassword: false, oauthProviders: ["google"] },
+      },
+    };
+  }
   if ((path.startsWith("/auth/me") || path.startsWith("/admin")) && !hasAccessToken(authorization)) {
     return { status: 401, data: { message: "Unauthorized", statusCode: 401 } };
   }
   if (method === "get" && path === "/auth/me") {
     return { status: 200, data: { user } };
+  }
+  if (method === "get" && path === "/auth/me/study-calendar") {
+    const shifted = new Date(Date.now() + 9 * 60 * 60 * 1000);
+    const todayMonth = `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
+    const requested = query.get("month") || todayMonth;
+    const today = `${todayMonth}-${String(shifted.getUTCDate()).padStart(2, "0")}`;
+    const active = requested === todayMonth;
+    return {
+      status: 200,
+      data: {
+        month: requested,
+        days: active ? [{ date: today, count: 3 }] : [],
+        totalCount: active ? 3 : 0,
+        activeDays: active ? 1 : 0,
+        currentStreak: 1,
+      },
+    };
   }
   if (method === "post" && path === "/auth/login") {
     if (loginFailures >= 10) {

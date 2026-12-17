@@ -15,6 +15,8 @@ export type AuthUser = {
   role: string;
   targetCertificationType?: string | null;
   solvedWorkbookIds?: string[];
+  hasPassword?: boolean;
+  oauthProviders?: string[];
 };
 
 export type AuthTokenResponse = {
